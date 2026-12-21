@@ -49,6 +49,8 @@ services:
     volumes:
       - /var/lib/jenkins:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
+      - /usr/bin/docker:/usr/bin/docker:ro
+      - /usr/libexec/docker/cli-plugins:/usr/libexec/docker/cli-plugins:ro
     environment:
       - JAVA_OPTS=-Xmx2048m -Djenkins.install.runSetupWizard=true
 EOF

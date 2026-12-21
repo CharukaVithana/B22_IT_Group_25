@@ -14,3 +14,15 @@
 # GCP Service Account keys
 *sa-key*.json
 gcp-key*.json
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Maven / Java API tests
+api-tests/target/
+
+# Cypress / Node UI tests
+ui-tests/node_modules/
+ui-tests/cypress/screenshots/
+ui-tests/cypress/videos/
