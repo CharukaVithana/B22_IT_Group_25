@@ -55,3 +55,16 @@ variable "allowed_jenkins_cidrs" {
   type        = list(string)
   default     = ["0.0.0.0/0"]
 }
+
+variable "duckdns_domain" {
+  description = "Optional DuckDNS subdomain (without .duckdns.org) to auto-update on boot"
+  type        = string
+  default     = ""
+}
+
+variable "duckdns_token" {
+  description = "Optional DuckDNS API token"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
