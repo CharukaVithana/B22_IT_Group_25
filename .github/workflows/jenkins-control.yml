@@ -68,6 +68,7 @@ jobs:
       - name: Run Price Guard (on start)
         if: inputs.action == 'start'
         env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
           MAX_HOURLY_USD: ${{ inputs.max_hourly_usd }}
           ON_DEMAND_FALLBACK: ${{ inputs.on_demand_fallback }}
           EMERGENCY_OVERRIDE: ${{ inputs.emergency_override }}

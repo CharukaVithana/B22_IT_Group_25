@@ -104,6 +104,16 @@ if [ "\$ACTIVE_HTTP" -gt 0 ]; then
   exit 0
 fi
 
+# 5. Check recent Jenkins UI/job/build activity in the last 5 minutes
+if docker logs --since 5m jenkins 2>&1 | grep -q .; then
+  echo 0 > "\$STATE_FILE"
+  exit 0
+fi
+if [ -n "\$(find /var/lib/jenkins/jobs /var/lib/jenkins/users -maxdepth 4 -mmin -\$IDLE_LIMIT_MIN 2>/dev/null | head -n 1)" ]; then
+  echo 0 > "\$STATE_FILE"
+  exit 0
+fi
+
 # Increment idle counter
 IDLE_MIN=\$(cat "\$STATE_FILE" 2>/dev/null || echo 0)
 IDLE_MIN=\$((IDLE_MIN + CHECK_INTERVAL_MIN))

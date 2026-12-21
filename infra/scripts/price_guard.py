@@ -12,6 +12,8 @@ import argparse
 import json
 import os
 import sys
+import time
+import urllib.error
 import urllib.request
 import urllib.parse
 
@@ -21,6 +23,12 @@ MACHINE_SPECS = {
     "e2-medium": (1, 4),
     "e2-standard-2": (2, 8),
     "e2-standard-4": (4, 16),
+}
+
+# Published baseline us-central1 E2 rates (fallback only if Billing Catalog API returns 429)
+FALLBACK_E2_RATES = {
+    True: (0.00654, 0.000877),   # Spot (Preemptible): vCPU/hr, RAM GB/hr
+    False: (0.02181, 0.002923),  # On-Demand: vCPU/hr, RAM GB/hr
 }
 
 
@@ -49,51 +57,73 @@ def fetch_e2_hourly_price(region: str, machine_type: str, use_spot: bool) -> dic
     cpu_rate = None
     ram_rate = None
     page_token = None
+    source = "gcp-billing-catalog-api"
+    headers = {"Authorization": f"Bearer {token}"}
+    project_id = os.environ.get("GCP_PROJECT_ID", "").strip()
+    if project_id:
+        headers["X-Goog-User-Project"] = project_id
 
-    while cpu_rate is None or ram_rate is None:
-        params = {"currencyCode": "USD", "pageSize": "5000"}
-        if page_token:
-            params["pageToken"] = page_token
-        url = (
-            f"https://cloudbilling.googleapis.com/v1/services/{COMPUTE_ENGINE_SERVICE_ID}/skus?"
-            + urllib.parse.urlencode(params)
-        )
-        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            data = json.loads(resp.read().decode())
+    try:
+        while cpu_rate is None or ram_rate is None:
+            params = {"currencyCode": "USD", "pageSize": "5000"}
+            if page_token:
+                params["pageToken"] = page_token
+            url = (
+                f"https://cloudbilling.googleapis.com/v1/services/{COMPUTE_ENGINE_SERVICE_ID}/skus?"
+                + urllib.parse.urlencode(params)
+            )
+            data = None
+            for attempt in range(3):
+                req = urllib.request.Request(url, headers=headers)
+                try:
+                    with urllib.request.urlopen(req, timeout=15) as resp:
+                        data = json.loads(resp.read().decode())
+                    break
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 429 and attempt < 2:
+                        time.sleep(2 ** (attempt + 1))
+                        continue
+                    raise
 
-        for sku in data.get("skus", []):
-            cat = sku.get("category", {})
-            if cat.get("resourceFamily") != "Compute":
-                continue
-            if cat.get("usageType") != usage_type:
-                continue
-            if region not in sku.get("serviceRegions", []):
-                continue
+            for sku in data.get("skus", []):
+                cat = sku.get("category", {})
+                if cat.get("resourceFamily") != "Compute":
+                    continue
+                if cat.get("usageType") != usage_type:
+                    continue
+                if region not in sku.get("serviceRegions", []):
+                    continue
 
-            desc = sku.get("description", "")
-            if "E2 Instance" not in desc:
-                continue
-            if any(excl in desc for excl in ("Custom", "Sole Tenancy", "Commitment")):
-                continue
+                desc = sku.get("description", "")
+                if "E2 Instance" not in desc:
+                    continue
+                if any(excl in desc for excl in ("Custom", "Sole Tenancy", "Commitment")):
+                    continue
 
-            pricing_info = sku.get("pricingInfo", [])
-            if not pricing_info:
-                continue
-            tiered = pricing_info[0].get("pricingExpression", {}).get("tieredRates", [])
-            if not tiered:
-                continue
-            unit_price = tiered[-1].get("unitPrice", {})
-            price = float(unit_price.get("units", 0)) + float(unit_price.get("nanos", 0)) / 1e9
+                pricing_info = sku.get("pricingInfo", [])
+                if not pricing_info:
+                    continue
+                tiered = pricing_info[0].get("pricingExpression", {}).get("tieredRates", [])
+                if not tiered:
+                    continue
+                unit_price = tiered[-1].get("unitPrice", {})
+                price = float(unit_price.get("units", 0)) + float(unit_price.get("nanos", 0)) / 1e9
 
-            if "Core" in desc and cpu_rate is None:
-                cpu_rate = price
-            elif "Ram" in desc and ram_rate is None:
-                ram_rate = price
+                if "Core" in desc and cpu_rate is None:
+                    cpu_rate = price
+                elif "Ram" in desc and ram_rate is None:
+                    ram_rate = price
 
-        page_token = data.get("nextPageToken")
-        if not page_token:
-            break
+            page_token = data.get("nextPageToken")
+            if not page_token:
+                break
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            print("WARNING: GCP Billing Catalog API rate-limited (429); using published E2 baseline rates.", file=sys.stderr)
+            cpu_rate, ram_rate = FALLBACK_E2_RATES[use_spot]
+            source = "published-baseline-fallback"
+        else:
+            raise
 
     if cpu_rate is None or ram_rate is None:
         raise RuntimeError(
@@ -103,6 +133,7 @@ def fetch_e2_hourly_price(region: str, machine_type: str, use_spot: bool) -> dic
 
     hourly_cost = (vcpus * cpu_rate) + (ram_gb * ram_rate)
     return {
+        "source": source,
         "region": region,
         "machine_type": machine_type,
         "provisioning": "SPOT" if use_spot else "ON_DEMAND",
