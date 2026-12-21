@@ -81,7 +81,7 @@ CURL_AUTH=()
 if [ -n "\$${JENKINS_USER:-}" ] && [ -n "\$${JENKINS_TOKEN:-}" ]; then
   CURL_AUTH=(-u "\$JENKINS_USER:\$JENKINS_TOKEN")
 fi
-HTTP_CODE=\$(curl -s -o /tmp/jenkins_executors.json -w "%{http_code}" --max-time 3 "\$${CURL_AUTH[@]}" "http://127.0.0.1:8080/computer/api/json?tree=busyExecutors" || echo 000)
+HTTP_CODE=\$(curl -s -o /tmp/jenkins_executors.json -w "%%{http_code}" --max-time 3 "\$${CURL_AUTH[@]}" "http://127.0.0.1:8080/computer/api/json?tree=busyExecutors" || echo 000)
 if [ "\$HTTP_CODE" = "200" ]; then
   BUSY=\$(jq -r '.busyExecutors // 0' /tmp/jenkins_executors.json 2>/dev/null || echo 0)
   if [ "\$BUSY" -gt 0 ]; then

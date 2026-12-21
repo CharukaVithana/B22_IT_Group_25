@@ -1,0 +1,71 @@
+# Ephemeral Jenkins Infrastructure on GCP
+
+This directory manages a low-cost, ephemeral **Jenkins** server on Google Cloud Platform (`e2-standard-2` Spot VM in `us-central1-a`) designed to stay well within a **$10/month budget**.
+
+- **GitHub Actions** is used **only** for Terraform infrastructure deployment and VM start/stop control.
+- **All test suites** (Cypress UI + Cucumber/RestAssured API) run **100% on Jenkins** via `Jenkinsfile`.
+
+---
+
+## 1. One-Time GCP Bootstrap
+
+1. Copy `.env.example` to `.env` (gitignored) and fill in your GCP Project ID and Billing Account ID:
+   ```bash
+   cp .env.example .env
+   ```
+2. Run the idempotent bootstrap script:
+   ```bash
+   bash infra/scripts/bootstrap_gcp.sh
+   ```
+3. Add the 4 printed secrets to your GitHub repository (**Settings → Secrets and variables → Actions**):
+   - `GCP_PROJECT_ID`
+   - `GCP_BILLING_ACCOUNT_ID`
+   - `TF_STATE_BUCKET`
+   - `GCP_SA_KEY`
+4. Delete the temporary local key file printed by the script (`rm -f /tmp/gcp-sa-key-*.json`).
+
+---
+
+## 2. Deploy Jenkins (First Time)
+
+1. Go to **GitHub → Actions → Jenkins Infrastructure Deploy (Terraform)**.
+2. Click **Run workflow**:
+   - First run `action = plan` to review resources.
+   - Then run `action = apply` (`use_spot = true`) to create the VM, separate 30 GB persistent disk (`jenkins-data-disk`), firewall rules, and $10/month budget alert.
+
+---
+
+## 3. First-Boot Jenkins Login & Unlock
+
+Wait ~2 minutes after `apply` for Docker and Jenkins to start, then get the VM's current ephemeral IP from **Actions → Jenkins VM Control (`action = status`)** and open `http://<IP>:8080`.
+
+Retrieve the one-time initial admin password over IAP SSH:
+```bash
+gcloud compute ssh jenkins-ci-vm --zone=us-central1-a --tunnel-through-iap \
+  --command="sudo cat /var/lib/jenkins/secrets/initialAdminPassword"
+```
+
+Complete the setup wizard and create your admin user. Because `/var/lib/jenkins` lives on `jenkins-data-disk`, your login, plugins, and jobs persist across every stop/start and Spot/On-Demand swap.
+
+### Optional: Authenticated Idle Watchdog
+Once Jenkins is set up, you can create a read-only Jenkins API token and save it on the VM so the idle watchdog checks `busyExecutors` directly (in addition to its Docker build-container and HTTP checks):
+```bash
+gcloud compute ssh jenkins-ci-vm --zone=us-central1-a --tunnel-through-iap --command='
+  sudo tee /etc/jenkins-watchdog.env >/dev/null <<EOF
+JENKINS_USER=your-admin-user
+JENKINS_TOKEN=your-api-token
+EOF
+  sudo chmod 600 /etc/jenkins-watchdog.env
+'
+```
+
+---
+
+## 4. Daily Usage (Start / Stop / Price Guard / Fallback)
+
+Go to **GitHub → Actions → Jenkins VM Control (Start / Stop / Status)**:
+- **`start`:** Runs `infra/scripts/price_guard.py` (prints 1-hour & 7-day cost estimates and blocks if above `max_hourly_usd`, default `$0.05/hr`), starts the VM, and prints the live `http://<IP>:8080` URL in the job summary.
+- **`emergency_override = true`:** Overrides the Price Guard cap (logs the cost warning + your `override_reason`).
+- **`on_demand_fallback = true`:** If Spot capacity is exhausted (`ZONE_RESOURCE_POOL_EXHAUSTED`), switches only the VM to On-Demand (`use_spot = false`) while keeping `jenkins-data-disk` intact.
+- **`stop` / `status`:** Manually stops the VM or prints its current status and URL.
+- **Auto-shutdown:** A systemd timer on the VM automatically shuts it down (`$0/hr` compute) after **20 minutes** of inactivity.
