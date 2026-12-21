@@ -38,6 +38,7 @@ gcloud services enable \
   run.googleapis.com \
   cloudbilling.googleapis.com \
   billingbudgets.googleapis.com \
+  cloudresourcemanager.googleapis.com \
   iam.googleapis.com \
   cloudtasks.googleapis.com
 
