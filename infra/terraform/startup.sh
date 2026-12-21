@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+IDLE_LIMIT_MINUTES="${idle_shutdown_minutes}"
+DISK_DEV="/dev/disk/by-id/google-jenkins-data"
+MOUNT_DIR="/var/lib/jenkins"
+
+echo "[startup] Mounting persistent Jenkins data disk..."
+mkdir -p "$MOUNT_DIR"
+if ! blkid "$DISK_DEV" >/dev/null 2>&1; then
+  mkfs.ext4 -m 0 -E lazy_itable_init=0,lazy_journal_init=0,discard "$DISK_DEV"
+fi
+if ! mountpoint -q "$MOUNT_DIR"; then
+  mount -o discard,defaults "$DISK_DEV" "$MOUNT_DIR"
+fi
+if ! grep -q "$MOUNT_DIR" /etc/fstab; then
+  echo "$DISK_DEV $MOUNT_DIR ext4 discard,defaults,nofail 0 2" >> /etc/fstab
+fi
+chown -R 1000:1000 "$MOUNT_DIR"
+
+echo "[startup] Installing Docker if missing..."
+if ! command -v docker >/dev/null 2>&1; then
+  apt-get update -y
+  apt-get install -y ca-certificates curl gnupg jq
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+  chmod a+r /etc/apt/keyrings/docker.gpg
+  echo \
+    "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian \
+    $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null
+  apt-get update -y
+  apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+fi
+
+DOCKER_GID=$(getent group docker | cut -d: -f3 || echo 999)
+
+echo "[startup] Writing Jenkins Docker Compose stack..."
+mkdir -p /opt/jenkins
+cat <<EOF > /opt/jenkins/docker-compose.yml
+services:
+  jenkins:
+    image: jenkins/jenkins:lts-jdk21
+    container_name: jenkins
+    restart: unless-stopped
+    user: "1000:$DOCKER_GID"
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    volumes:
+      - /var/lib/jenkins:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - JAVA_OPTS=-Xmx2048m -Djenkins.install.runSetupWizard=true
+EOF
+
+docker compose -f /opt/jenkins/docker-compose.yml up -d
+
+echo "[startup] Installing idle auto-shutdown watchdog ($IDLE_LIMIT_MINUTES min)..."
+cat <<EOF > /usr/local/bin/jenkins-idle-watchdog.sh
+#!/usr/bin/env bash
+set -euo pipefail
+
+IDLE_LIMIT_MIN=$IDLE_LIMIT_MINUTES
+STATE_FILE="/var/run/jenkins_idle_minutes"
+CHECK_INTERVAL_MIN=5
+
+# Optional auth file (chmod 600) with JENKINS_USER and JENKINS_TOKEN
+if [ -f /etc/jenkins-watchdog.env ]; then
+  # shellcheck disable=SC1091
+  source /etc/jenkins-watchdog.env
+fi
+
+# 1. Check active SSH sessions
+if who | grep -q .; then
+  echo 0 > "\$STATE_FILE"
+  exit 0
+fi
+
+# 2. Check active Jenkins builds (authenticated if token is configured)
+CURL_AUTH=()
+if [ -n "\$${JENKINS_USER:-}" ] && [ -n "\$${JENKINS_TOKEN:-}" ]; then
+  CURL_AUTH=(-u "\$JENKINS_USER:\$JENKINS_TOKEN")
+fi
+HTTP_CODE=\$(curl -s -o /tmp/jenkins_executors.json -w "%{http_code}" --max-time 3 "\$${CURL_AUTH[@]}" "http://127.0.0.1:8080/computer/api/json?tree=busyExecutors" || echo 000)
+if [ "\$HTTP_CODE" = "200" ]; then
+  BUSY=\$(jq -r '.busyExecutors // 0' /tmp/jenkins_executors.json 2>/dev/null || echo 0)
+  if [ "\$BUSY" -gt 0 ]; then
+    echo 0 > "\$STATE_FILE"
+    exit 0
+  fi
+fi
+
+# 3. Fallback: check if any non-jenkins build containers are running on Docker
+OTHER_CONTAINERS=\$(docker ps --format '{{.Names}}' | { grep -v '^jenkins$' || true; } | wc -l)
+if [ "\$OTHER_CONTAINERS" -gt 0 ]; then
+  echo 0 > "\$STATE_FILE"
+  exit 0
+fi
+
+# 4. Check established TCP connections on port 8080
+ACTIVE_HTTP=\$(ss -Htn state established '( sport = :8080 )' | wc -l)
+if [ "\$ACTIVE_HTTP" -gt 0 ]; then
+  echo 0 > "\$STATE_FILE"
+  exit 0
+fi
+
+# Increment idle counter
+IDLE_MIN=\$(cat "\$STATE_FILE" 2>/dev/null || echo 0)
+IDLE_MIN=\$((IDLE_MIN + CHECK_INTERVAL_MIN))
+echo "\$IDLE_MIN" > "\$STATE_FILE"
+
+if [ "\$IDLE_MIN" -ge "\$IDLE_LIMIT_MIN" ]; then
+  logger -t jenkins-watchdog "Jenkins idle for \$IDLE_MIN min (>= \$IDLE_LIMIT_MIN min). Shutting down VM."
+  rm -f "\$STATE_FILE"
+  /sbin/shutdown -h now
+fi
+EOF
+chmod +x /usr/local/bin/jenkins-idle-watchdog.sh
+
+cat <<'EOF' > /etc/systemd/system/jenkins-idle-watchdog.service
+[Unit]
+Description=Auto-shutdown Jenkins VM when idle
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/jenkins-idle-watchdog.sh
+EOF
+
+cat <<'EOF' > /etc/systemd/system/jenkins-idle-watchdog.timer
+[Unit]
+Description=Run Jenkins idle watchdog every 5 minutes
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=5min
+Unit=jenkins-idle-watchdog.service
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now jenkins-idle-watchdog.timer
+echo "[startup] Done."

@@ -1,0 +1,16 @@
+# Local environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Terraform local state & variable files
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+.terraform.lock.hcl
+
+# GCP Service Account keys
+*sa-key*.json
+gcp-key*.json
