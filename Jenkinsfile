@@ -39,13 +39,14 @@ pipeline {
         stage('API Tests (Cucumber + RestAssured)') {
             steps {
                 sh '''
+                    mkdir -p /var/jenkins_home/.m2/repository
                     docker run --rm \
                         -u "$(id -u):$(id -g)" \
                         -e HOME=/tmp \
                         -e MAVEN_CONFIG=/tmp/.m2 \
                         --network "${COMPOSE_NETWORK}" \
                         -v "${HOST_WORKSPACE}/api-tests:/workspace" \
-                        -v maven-repo:/tmp/.m2/repository \
+                        -v /var/lib/jenkins/.m2/repository:/tmp/.m2/repository \
                         -w /workspace \
                         maven:3.9-eclipse-temurin-21 \
                         mvn -B test -Dmaven.repo.local=/tmp/.m2/repository -Dapp.base.url="${APP_URL}"
