@@ -57,6 +57,15 @@ EOF
 
 docker compose -f /opt/jenkins/docker-compose.yml up -d
 
+if [ -n "${tailscale_authkey}" ]; then
+  echo "[startup] Configuring Tailscale Funnel (itqa-g25-jenkins)..."
+  if ! command -v tailscale >/dev/null 2>&1; then
+    curl -fsSL https://tailscale.com/install.sh | sh
+  fi
+  tailscale up --authkey="${tailscale_authkey}" --hostname="itqa-g25-jenkins" --accept-routes=false
+  tailscale funnel --bg 8080 || true
+fi
+
 echo "[startup] Installing idle auto-shutdown watchdog ($IDLE_LIMIT_MINUTES min)..."
 if [ -n "${jenkins_watchdog_user}" ] && [ -n "${jenkins_watchdog_token}" ]; then
   cat <<'ENVEOF' > /etc/jenkins-watchdog.env

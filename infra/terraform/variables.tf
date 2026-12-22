@@ -68,3 +68,10 @@ variable "jenkins_watchdog_token" {
   default     = ""
   sensitive   = true
 }
+
+variable "tailscale_authkey" {
+  description = "Optional reusable ephemeral Tailscale auth key (tagged tag:jenkins) to expose Jenkins via Tailscale Funnel"
+  type        = string
+  default     = ""
+  sensitive   = true
+}

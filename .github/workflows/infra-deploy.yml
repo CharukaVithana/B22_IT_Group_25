@@ -53,6 +53,7 @@ jobs:
             -var="billing_account_id=${{ secrets.GCP_BILLING_ACCOUNT_ID }}" \
             -var="jenkins_watchdog_user=${{ secrets.JENKINS_WATCHDOG_USER }}" \
             -var="jenkins_watchdog_token=${{ secrets.JENKINS_WATCHDOG_TOKEN }}" \
+            -var="tailscale_authkey=${{ secrets.TAILSCALE_AUTHKEY }}" \
             -var="use_spot=${{ inputs.use_spot }}"
 
       - name: Terraform Apply
@@ -63,6 +64,7 @@ jobs:
             -var="billing_account_id=${{ secrets.GCP_BILLING_ACCOUNT_ID }}" \
             -var="jenkins_watchdog_user=${{ secrets.JENKINS_WATCHDOG_USER }}" \
             -var="jenkins_watchdog_token=${{ secrets.JENKINS_WATCHDOG_TOKEN }}" \
+            -var="tailscale_authkey=${{ secrets.TAILSCALE_AUTHKEY }}" \
             -var="use_spot=${{ inputs.use_spot }}"
 
       - name: Terraform Destroy VM Only (preserves jenkins-data-disk)

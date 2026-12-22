@@ -119,6 +119,7 @@ resource "google_compute_instance" "jenkins" {
     idle_shutdown_minutes  = var.idle_shutdown_minutes
     jenkins_watchdog_user  = var.jenkins_watchdog_user
     jenkins_watchdog_token = var.jenkins_watchdog_token
+    tailscale_authkey      = var.tailscale_authkey
   })
 }
 
