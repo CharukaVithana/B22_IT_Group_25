@@ -38,6 +38,7 @@ resource "google_compute_disk" "jenkins_data" {
 
   lifecycle {
     prevent_destroy = true
+    ignore_changes  = [snapshot]
   }
 }
 
