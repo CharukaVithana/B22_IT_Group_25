@@ -51,8 +51,6 @@ jobs:
           terraform plan \
             -var="project_id=${{ secrets.GCP_PROJECT_ID }}" \
             -var="billing_account_id=${{ secrets.GCP_BILLING_ACCOUNT_ID }}" \
-            -var="duckdns_domain=${{ secrets.DUCKDNS_DOMAIN }}" \
-            -var="duckdns_token=${{ secrets.DUCKDNS_TOKEN }}" \
             -var="use_spot=${{ inputs.use_spot }}"
 
       - name: Terraform Apply
@@ -61,8 +59,6 @@ jobs:
           terraform apply -auto-approve \
             -var="project_id=${{ secrets.GCP_PROJECT_ID }}" \
             -var="billing_account_id=${{ secrets.GCP_BILLING_ACCOUNT_ID }}" \
-            -var="duckdns_domain=${{ secrets.DUCKDNS_DOMAIN }}" \
-            -var="duckdns_token=${{ secrets.DUCKDNS_TOKEN }}" \
             -var="use_spot=${{ inputs.use_spot }}"
 
       - name: Terraform Destroy VM Only (preserves jenkins-data-disk)

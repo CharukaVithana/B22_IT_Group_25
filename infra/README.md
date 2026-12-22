@@ -2,8 +2,64 @@
 
 This directory manages a low-cost, ephemeral **Jenkins** server on Google Cloud Platform (`e2-standard-2` Spot VM in `us-central1-a`) designed to stay well within a **$10/month budget**.
 
-- **GitHub Actions** is used **only** for Terraform infrastructure deployment and VM start/stop control.
+- **GitHub Actions** is used **only** for Terraform infrastructure deployment and VM start/stop/status control.
 - **All test suites** (Cypress UI + Cucumber/RestAssured API) run **100% on Jenkins** via `Jenkinsfile`.
+
+---
+
+## Architecture Diagram
+
+<p align="center">
+  <img src="./docs/architecture.svg" alt="Ephemeral Jenkins Infrastructure on GCP Architecture Diagram" width="100%" />
+</p>
+
+---
+
+## VM Lifecycle & Auto-Wake Flow
+
+<p align="center">
+  <img src="./docs/lifecycle-flow.svg" alt="VM Lifecycle and Auto-Wake Flow Diagram" width="100%" />
+</p>
+
+---
+
+## Infrastructure Components & Cost Controls
+
+| Component | Configuration | Purpose | Cost Behavior |
+| :--- | :--- | :--- | :--- |
+| **Compute VM** (`jenkins-ci-vm`) | `e2-standard-2` (2 vCPU, 8 GB RAM), Debian 12, **Spot** | Hosts Docker + Jenkins CI server | ~$0.02/hr running, **$0/hr** when stopped |
+| **Persistent Data Disk** (`jenkins-data-disk`) | `30 GB` `pd-standard`, `prevent_destroy = true` | Mounted at `/var/lib/jenkins`; preserves jobs, plugins, and credentials across stops and Spot/On-Demand swaps | ~$1.20/month |
+| **Boot Disk** | `20 GB` `pd-standard` | OS, Docker, and systemd idle watchdog | ~$0.80/month |
+| **External IP** | Ephemeral | Avoids idle static IP charges | $0 when stopped |
+| **Firewall Rules** | `allow-jenkins-8080` (TCP 8080), `allow-jenkins-iap-ssh` (TCP 22 via IAP `35.235.240.0/20`) | Exposes Jenkins UI/webhooks; blocks public SSH | Free |
+| **Cloud Run Wake Proxy** (`infra/wake-proxy/`) | Flask container, `jenkins-wake-proxy-sa` | Verifies GitHub webhook HMAC, checks Spot price, wakes VM, forwards payload | Scale-to-zero (Free tier) |
+| **Price Guard** (`infra/scripts/price_guard.py`) | Default cap `$0.05/hr` | Blocks VM start if Spot price spikes (unless `emergency_override = true`) | Free |
+| **Idle Watchdog** (`startup.sh`) | Systemd timer (`idle_shutdown_minutes = 20`) | Automatically stops VM after 20 minutes of inactivity | Prevents overnight spend |
+| **Billing Budget** | `google_billing_budget` (`$10/month`) | Alerts at 50%, 80%, and 100% of monthly budget | Free |
+
+---
+
+## Directory Structure
+
+```text
+infra/
+├── README.md                  # Architecture & operations documentation
+├── docs/
+│   ├── architecture.svg       # System architecture diagram
+│   └── lifecycle-flow.svg     # VM lifecycle flow diagram
+├── scripts/
+│   ├── bootstrap_gcp.sh       # One-time GCP API, SA, and GCS state bucket setup
+│   └── price_guard.py         # Live GCP Spot pricing check & cost estimator
+├── terraform/
+│   ├── main.tf                # VM, persistent disk, firewall, IAM, budget alert
+│   ├── variables.tf           # Configurable region, machine type, Spot toggle, budget
+│   ├── outputs.tf             # Instance IP, name, and disk outputs
+│   └── startup.sh             # Boot script: mount disk, run Jenkins, install watchdog
+└── wake-proxy/
+    ├── Dockerfile             # Cloud Run container definition
+    ├── main.py                # Signed GitHub webhook verifier + async VM wake proxy
+    └── requirements.txt       # Python dependencies (Flask, Gunicorn)
+```
 
 ---
 

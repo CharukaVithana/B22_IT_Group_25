@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="580" viewBox="0 0 1360 580" role="img" aria-labelledby="title">
+  <title id="title">VM Lifecycle and Auto-Wake Flow</title>
+  <defs>
+    <style>
+      text {font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;fill:#142c48;font-size:16px}
+      .title {font-size:28px;font-weight:800;letter-spacing:-0.5px}
+      .head {font-size:17px;font-weight:700}
+      .label {font-size:12px;letter-spacing:1.3px;font-weight:800}
+      .note {font-size:14px;fill:#475569}
+      .white {fill:#fff}
+      .blue {fill:#1d4ed8}
+      .teal {fill:#0f766e}
+      .amber {fill:#b45309}
+      .purple {fill:#6d28d9}
+      .card {fill:#fff;stroke:#cbd5e1;stroke-width:1.5}
+      .flow {fill:none;stroke-width:2.8;stroke-linejoin:round}
+      .push {stroke:#0d9488;marker-end:url(#t)}
+      .control {stroke:#2563eb;marker-end:url(#b)}
+      .idle {stroke:#d97706;marker-end:url(#o)}
+    </style>
+    <marker id="t" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="12" refX="10" refY="6" orient="auto"><path fill="#0d9488" d="M0 1 11 6 0 11Z"/></marker>
+    <marker id="b" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="12" refX="10" refY="6" orient="auto"><path fill="#2563eb" d="M0 1 11 6 0 11Z"/></marker>
+    <marker id="o" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="12" refX="10" refY="6" orient="auto"><path fill="#d97706" d="M0 1 11 6 0 11Z"/></marker>
+  </defs>
+
+  <rect width="1360" height="580" rx="16" fill="#f8fafc"/>
+  <text x="36" y="48" class="title">VM Lifecycle &amp; Auto-Wake Flow</text>
+
+  <!-- LANE 1: AUTO-WAKE ON GIT PUSH -->
+  <rect x="36" y="72" width="1288" height="156" rx="16" fill="#f0fdfa" stroke="#99f6e4" stroke-width="1.5"/>
+  <text x="58" y="102" class="label teal">AUTO-WAKE FLOW (GIT PUSH)</text>
+
+  <rect x="58" y="118" width="236" height="86" rx="12" class="card"/>
+  <rect x="58" y="118" width="6" height="86" rx="3" fill="#0f172a"/>
+  <text x="80" y="150" class="head">1. Git Push</text>
+  <text x="80" y="176" class="note">GitHub sends webhook</text>
+
+  <rect x="360" y="118" width="268" height="86" rx="12" fill="#fff" stroke="#5eead4" stroke-width="1.8"/>
+  <text x="382" y="150" class="head teal">2. Cloud Run Proxy</text>
+  <text x="382" y="176" class="note">Verify, Price Guard &amp; ACK</text>
+
+  <rect x="694" y="118" width="256" height="86" rx="12" fill="#fff" stroke="#93c5fd" stroke-width="1.8"/>
+  <text x="716" y="150" class="head blue">3. Wake Spot VM</text>
+  <text x="716" y="176" class="note">Start VM if stopped</text>
+
+  <rect x="1016" y="118" width="286" height="86" rx="12" fill="#1e3a8a"/>
+  <text x="1038" y="150" class="head white">4. Jenkins Pipeline</text>
+  <text x="1038" y="176" class="note" style="fill:#dbeafe">Webhook forwarded → Run tests</text>
+
+  <path class="flow push" d="M294 161H356"/>
+  <path class="flow push" d="M628 161H690"/>
+  <path class="flow push" d="M950 161H1012"/>
+
+  <!-- LANE 2: MANUAL CONTROL -->
+  <rect x="36" y="250" width="1288" height="148" rx="16" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.5"/>
+  <text x="58" y="280" class="label blue">MANUAL CONTROL (GITHUB ACTIONS)</text>
+
+  <rect x="58" y="296" width="236" height="82" rx="12" class="card"/>
+  <rect x="58" y="296" width="6" height="82" rx="3" fill="#2563eb"/>
+  <text x="80" y="328" class="head">1. Developer</text>
+  <text x="80" y="354" class="note">Runs jenkins-control.yml</text>
+
+  <rect x="360" y="296" width="268" height="82" rx="12" class="card"/>
+  <text x="382" y="328" class="head blue">2. Price Guard</text>
+  <text x="382" y="354" class="note">Check Spot / On-Demand</text>
+
+  <rect x="694" y="296" width="256" height="82" rx="12" class="card"/>
+  <text x="716" y="328" class="head blue">3. Start / Stop VM</text>
+  <text x="716" y="354" class="note">Prints live Jenkins URL</text>
+
+  <rect x="1016" y="296" width="286" height="82" rx="12" class="card"/>
+  <text x="1038" y="328" class="head">4. Jenkins Ready</text>
+  <text x="1038" y="354" class="note">UI &amp; manual builds available</text>
+
+  <path class="flow control" d="M294 337H356"/>
+  <path class="flow control" d="M628 337H690"/>
+  <path class="flow control" d="M950 337H1012"/>
+
+  <!-- LANE 3: AUTO-SHUTDOWN -->
+  <rect x="36" y="420" width="1288" height="132" rx="16" fill="#fffbeb" stroke="#fde68a" stroke-width="1.5"/>
+  <text x="58" y="450" class="label amber">AUTO-SHUTDOWN (COST PROTECTION)</text>
+
+  <rect x="58" y="466" width="350" height="68" rx="12" class="card"/>
+  <text x="80" y="496" class="head amber">1. Idle Detection</text>
+  <text x="80" y="518" class="note">No active builds for 20 minutes</text>
+
+  <rect x="486" y="466" width="360" height="68" rx="12" class="card"/>
+  <text x="508" y="496" class="head amber">2. Systemd Watchdog</text>
+  <text x="508" y="518" class="note">Automatically powers off Spot VM</text>
+
+  <rect x="924" y="466" width="378" height="68" rx="12" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1.6"/>
+  <text x="946" y="496" class="head purple">3. Stopped ($0/hr Compute)</text>
+  <text x="946" y="518" class="note">Jobs &amp; credentials stay on persistent disk</text>
+
+  <path class="flow idle" d="M408 500H482"/>
+  <path class="flow idle" d="M846 500H920"/>
+</svg>

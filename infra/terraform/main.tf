@@ -116,8 +116,6 @@ resource "google_compute_instance" "jenkins" {
 
   metadata_startup_script = templatefile("${path.module}/startup.sh", {
     idle_shutdown_minutes = var.idle_shutdown_minutes
-    duckdns_domain        = var.duckdns_domain
-    duckdns_token         = var.duckdns_token
   })
 }
 

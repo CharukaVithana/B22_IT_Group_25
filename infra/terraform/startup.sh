@@ -2,16 +2,8 @@
 set -euo pipefail
 
 IDLE_LIMIT_MINUTES="${idle_shutdown_minutes}"
-DUCKDNS_DOMAIN="${duckdns_domain}"
-DUCKDNS_TOKEN="${duckdns_token}"
 DISK_DEV="/dev/disk/by-id/google-jenkins-data"
 MOUNT_DIR="/var/lib/jenkins"
-
-if [ -n "$DUCKDNS_DOMAIN" ] && [ -n "$DUCKDNS_TOKEN" ]; then
-  echo "[startup] Updating DuckDNS record: $DUCKDNS_DOMAIN.duckdns.org..."
-  curl -fsS "https://www.duckdns.org/update?domains=$DUCKDNS_DOMAIN&token=$DUCKDNS_TOKEN&ip=" || true
-  echo ""
-fi
 
 echo "[startup] Mounting persistent Jenkins data disk..."
 mkdir -p "$MOUNT_DIR"
