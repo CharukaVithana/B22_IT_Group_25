@@ -37,8 +37,8 @@ permissions:
   contents: read
 
 env:
-  GCP_REGION: us-central1
-  GCP_ZONE: us-central1-a
+  GCP_REGION: us-west4
+  GCP_ZONE: us-west4-b
   INSTANCE_NAME: jenkins-ci-vm
   MACHINE_TYPE: e2-standard-2
 

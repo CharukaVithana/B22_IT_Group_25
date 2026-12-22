@@ -1,6 +1,6 @@
 # Ephemeral Jenkins Infrastructure on GCP
 
-This directory manages a low-cost, ephemeral **Jenkins** server on Google Cloud Platform (`e2-standard-2` Spot VM in `us-central1-a`) designed to stay well within a **$10/month budget**.
+This directory manages a low-cost, ephemeral **Jenkins** server on Google Cloud Platform (`e2-standard-2` Spot VM in `us-west4-b`) designed to stay well within a **$10/month budget**.
 
 - **GitHub Actions** is used **only** for Terraform infrastructure deployment and VM start/stop/status control.
 - **All test suites** (Cypress UI + Cucumber/RestAssured API) run **100% on Jenkins** via `Jenkinsfile`.
@@ -97,7 +97,7 @@ Wait ~2 minutes after `apply` for Docker and Jenkins to start, then get the VM's
 
 Retrieve the one-time initial admin password over IAP SSH:
 ```bash
-gcloud compute ssh jenkins-ci-vm --zone=us-central1-a --tunnel-through-iap \
+gcloud compute ssh jenkins-ci-vm --zone=us-west4-b --tunnel-through-iap \
   --command="sudo cat /var/lib/jenkins/secrets/initialAdminPassword"
 ```
 
@@ -106,7 +106,7 @@ Complete the setup wizard and create your admin user. Because `/var/lib/jenkins`
 ### Optional: Authenticated Idle Watchdog
 Once Jenkins is set up, you can create a read-only Jenkins API token and save it on the VM so the idle watchdog checks `busyExecutors` directly (in addition to its Docker build-container and HTTP checks):
 ```bash
-gcloud compute ssh jenkins-ci-vm --zone=us-central1-a --tunnel-through-iap --command='
+gcloud compute ssh jenkins-ci-vm --zone=us-west4-b --tunnel-through-iap --command='
   sudo tee /etc/jenkins-watchdog.env >/dev/null <<EOF
 JENKINS_USER=your-admin-user
 JENKINS_TOKEN=your-api-token

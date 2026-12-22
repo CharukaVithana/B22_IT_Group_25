@@ -148,7 +148,7 @@ def fetch_e2_hourly_price(region: str, machine_type: str, use_spot: bool) -> dic
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="GCP Spot/On-Demand Price Guard")
-    parser.add_argument("--region", default="us-central1")
+    parser.add_argument("--region", default="us-west4")
     parser.add_argument("--machine-type", default="e2-standard-2")
     parser.add_argument("--on-demand", action="store_true", help="Check On-Demand instead of Spot price")
     parser.add_argument("--max-hourly-usd", type=float, default=float(os.environ.get("MAX_HOURLY_USD", "0.05")))

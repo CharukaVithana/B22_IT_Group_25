@@ -26,8 +26,8 @@ logger = logging.getLogger("wake-proxy")
 app = Flask(__name__)
 
 PROJECT_ID = os.environ["GCP_PROJECT_ID"]
-ZONE = os.environ.get("GCP_ZONE", "us-central1-a")
-REGION = os.environ.get("GCP_REGION", "us-central1")
+ZONE = os.environ.get("GCP_ZONE", "us-west4-b")
+REGION = os.environ.get("GCP_REGION", "us-west4")
 INSTANCE_NAME = os.environ.get("JENKINS_INSTANCE_NAME", "jenkins-ci-vm")
 MACHINE_TYPE = os.environ.get("JENKINS_MACHINE_TYPE", "e2-standard-2")
 MAX_HOURLY_USD = float(os.environ.get("MAX_HOURLY_USD", "0.05"))

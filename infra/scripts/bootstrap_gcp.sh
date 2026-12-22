@@ -17,7 +17,7 @@ fi
 
 PROJECT_ID="${1:-${GCP_PROJECT_ID:-}}"
 BILLING_ACCOUNT_ID="${2:-${GCP_BILLING_ACCOUNT_ID:-}}"
-REGION="${3:-${GCP_REGION:-us-central1}}"
+REGION="${3:-${GCP_REGION:-us-west4}}"
 
 if [ -z "${PROJECT_ID}" ] || [ -z "${BILLING_ACCOUNT_ID}" ]; then
   echo "Usage: bash $0 <PROJECT_ID> <BILLING_ACCOUNT_ID> [REGION]" >&2

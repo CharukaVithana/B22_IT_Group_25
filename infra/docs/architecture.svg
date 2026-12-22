@@ -51,7 +51,7 @@
   <rect x="374" y="88" width="952" height="640" rx="22" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.8"/>
   <text x="36" y="122" class="label" fill="#64748b">GITHUB &amp; OPERATOR</text>
   <text x="404" y="122" class="label blue">GOOGLE CLOUD PLATFORM</text>
-  <text x="1296" y="122" text-anchor="end" class="note">us-central1 / us-central1-a</text>
+  <text x="1296" y="122" text-anchor="end" class="note">us-west4 / us-west4-b</text>
 
   <!-- ==================== COLUMN 1: GITHUB ==================== -->
   <g id="actions">

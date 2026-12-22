@@ -9,15 +9,15 @@ variable "billing_account_id" {
 }
 
 variable "region" {
-  description = "GCP region (us-central1 is lowest cost)"
+  description = "GCP region (us-west4 has lowest Spot pricing)"
   type        = string
-  default     = "us-central1"
+  default     = "us-west4"
 }
 
 variable "zone" {
   description = "GCP zone"
   type        = string
-  default     = "us-central1-a"
+  default     = "us-west4-b"
 }
 
 variable "machine_type" {
