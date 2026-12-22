@@ -51,6 +51,8 @@ jobs:
           terraform plan \
             -var="project_id=${{ secrets.GCP_PROJECT_ID }}" \
             -var="billing_account_id=${{ secrets.GCP_BILLING_ACCOUNT_ID }}" \
+            -var="jenkins_watchdog_user=${{ secrets.JENKINS_WATCHDOG_USER }}" \
+            -var="jenkins_watchdog_token=${{ secrets.JENKINS_WATCHDOG_TOKEN }}" \
             -var="use_spot=${{ inputs.use_spot }}"
 
       - name: Terraform Apply
@@ -59,6 +61,8 @@ jobs:
           terraform apply -auto-approve \
             -var="project_id=${{ secrets.GCP_PROJECT_ID }}" \
             -var="billing_account_id=${{ secrets.GCP_BILLING_ACCOUNT_ID }}" \
+            -var="jenkins_watchdog_user=${{ secrets.JENKINS_WATCHDOG_USER }}" \
+            -var="jenkins_watchdog_token=${{ secrets.JENKINS_WATCHDOG_TOKEN }}" \
             -var="use_spot=${{ inputs.use_spot }}"
 
       - name: Terraform Destroy VM Only (preserves jenkins-data-disk)

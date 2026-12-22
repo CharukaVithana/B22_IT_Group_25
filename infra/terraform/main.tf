@@ -116,7 +116,9 @@ resource "google_compute_instance" "jenkins" {
   }
 
   metadata_startup_script = templatefile("${path.module}/startup.sh", {
-    idle_shutdown_minutes = var.idle_shutdown_minutes
+    idle_shutdown_minutes  = var.idle_shutdown_minutes
+    jenkins_watchdog_user  = var.jenkins_watchdog_user
+    jenkins_watchdog_token = var.jenkins_watchdog_token
   })
 }
 

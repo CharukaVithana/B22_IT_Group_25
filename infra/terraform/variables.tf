@@ -55,3 +55,16 @@ variable "allowed_jenkins_cidrs" {
   type        = list(string)
   default     = ["0.0.0.0/0"]
 }
+
+variable "jenkins_watchdog_user" {
+  description = "Optional Jenkins username for authenticated idle watchdog checks"
+  type        = string
+  default     = ""
+}
+
+variable "jenkins_watchdog_token" {
+  description = "Optional Jenkins API token for authenticated idle watchdog checks"
+  type        = string
+  default     = ""
+  sensitive   = true
+}

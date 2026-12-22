@@ -58,6 +58,13 @@ EOF
 docker compose -f /opt/jenkins/docker-compose.yml up -d
 
 echo "[startup] Installing idle auto-shutdown watchdog ($IDLE_LIMIT_MINUTES min)..."
+if [ -n "${jenkins_watchdog_user}" ] && [ -n "${jenkins_watchdog_token}" ]; then
+  cat <<'ENVEOF' > /etc/jenkins-watchdog.env
+JENKINS_USER=${jenkins_watchdog_user}
+JENKINS_TOKEN=${jenkins_watchdog_token}
+ENVEOF
+  chmod 600 /etc/jenkins-watchdog.env
+fi
 cat <<EOF > /usr/local/bin/jenkins-idle-watchdog.sh
 #!/usr/bin/env bash
 set -euo pipefail
