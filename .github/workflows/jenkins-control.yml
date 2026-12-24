@@ -76,7 +76,8 @@ jobs:
         run: |
           export GCP_ACCESS_TOKEN=$(gcloud auth print-access-token)
           ARGS=(--region "${GCP_REGION}" --machine-type "${MACHINE_TYPE}" --max-hourly-usd "${MAX_HOURLY_USD}")
-          if [ "${ON_DEMAND_FALLBACK}" = "true" ]; then
+          PROVISIONING_MODEL=$(gcloud compute instances describe "${INSTANCE_NAME}" --zone="${GCP_ZONE}" --format="get(scheduling.provisioningModel)" 2>/dev/null || echo "")
+          if [ "${ON_DEMAND_FALLBACK}" = "true" ] || [ "${PROVISIONING_MODEL}" = "STANDARD" ]; then
             ARGS+=(--on-demand)
           fi
           if [ "${EMERGENCY_OVERRIDE}" = "true" ]; then
@@ -92,6 +93,9 @@ jobs:
           terraform apply -auto-approve \
             -var="project_id=${{ secrets.GCP_PROJECT_ID }}" \
             -var="billing_account_id=${{ secrets.GCP_BILLING_ACCOUNT_ID }}" \
+            -var="jenkins_watchdog_user=${{ secrets.JENKINS_WATCHDOG_USER }}" \
+            -var="jenkins_watchdog_token=${{ secrets.JENKINS_WATCHDOG_TOKEN }}" \
+            -var="tailscale_authkey=${{ secrets.TAILSCALE_AUTHKEY }}" \
             -var="use_spot=false"
 
       - name: Start Jenkins VM

@@ -25,10 +25,17 @@ MACHINE_SPECS = {
     "e2-standard-4": (4, 16),
 }
 
-# Published baseline us-central1 E2 rates (fallback only if Billing Catalog API returns 429)
+# Published baseline E2 rates by region (fallback only if Billing Catalog API returns 429)
+# Values: {region: {use_spot: (vCPU/hr, RAM GB/hr)}}
 FALLBACK_E2_RATES = {
-    True: (0.00654, 0.000877),   # Spot (Preemptible): vCPU/hr, RAM GB/hr
-    False: (0.02181, 0.002923),  # On-Demand: vCPU/hr, RAM GB/hr
+    "us-central1": {
+        True: (0.00654, 0.000877),
+        False: (0.02181, 0.002923),
+    },
+    "us-west4": {
+        True: (0.00720, 0.000965),
+        False: (0.02399, 0.003216),
+    },
 }
 
 
@@ -119,8 +126,16 @@ def fetch_e2_hourly_price(region: str, machine_type: str, use_spot: bool) -> dic
                 break
     except urllib.error.HTTPError as exc:
         if exc.code == 429:
-            print("WARNING: GCP Billing Catalog API rate-limited (429); using published E2 baseline rates.", file=sys.stderr)
-            cpu_rate, ram_rate = FALLBACK_E2_RATES[use_spot]
+            region_rates = FALLBACK_E2_RATES.get(region)
+            if not region_rates:
+                raise RuntimeError(
+                    f"GCP Billing Catalog API rate-limited (429) and no fallback rates are configured for region '{region}'."
+                ) from exc
+            print(
+                f"WARNING: GCP Billing Catalog API rate-limited (429); using published {region} E2 baseline rates.",
+                file=sys.stderr,
+            )
+            cpu_rate, ram_rate = region_rates[use_spot]
             source = "published-baseline-fallback"
         else:
             raise

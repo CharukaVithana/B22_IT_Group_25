@@ -129,10 +129,12 @@ resource "google_service_account" "wake_proxy" {
   display_name = "Jenkins Cloud Run Wake Proxy SA"
 }
 
-resource "google_project_iam_member" "wake_proxy_compute" {
-  project = var.project_id
-  role    = "roles/compute.instanceAdmin.v1"
-  member  = "serviceAccount:${google_service_account.wake_proxy.email}"
+resource "google_compute_instance_iam_member" "wake_proxy_compute" {
+  project       = var.project_id
+  zone          = var.zone
+  instance_name = google_compute_instance.jenkins.name
+  role          = "roles/compute.instanceAdmin.v1"
+  member        = "serviceAccount:${google_service_account.wake_proxy.email}"
 }
 
 # Monthly GCP Billing Budget Alert ($10/month default)

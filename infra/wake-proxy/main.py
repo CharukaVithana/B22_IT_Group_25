@@ -33,6 +33,7 @@ MACHINE_TYPE = os.environ.get("JENKINS_MACHINE_TYPE", "e2-standard-2")
 MAX_HOURLY_USD = float(os.environ.get("MAX_HOURLY_USD", "0.05"))
 WEBHOOK_SECRET = os.environ.get("GITHUB_WEBHOOK_SECRET", "")
 BOOT_TIMEOUT_SECONDS = int(os.environ.get("BOOT_TIMEOUT_SECONDS", "180"))
+PRICE_CACHE_TTL_SECONDS = int(os.environ.get("PRICE_CACHE_TTL_SECONDS", "900"))
 
 COMPUTE_ENGINE_SERVICE_ID = "6F81-5844-456A"
 MACHINE_SPECS = {
@@ -40,6 +41,9 @@ MACHINE_SPECS = {
     "e2-standard-2": (2, 8),
     "e2-standard-4": (4, 16),
 }
+
+_PRICE_CACHE = {}
+_PRICE_CACHE_LOCK = threading.Lock()
 
 
 def get_gcp_token() -> str:
@@ -62,13 +66,24 @@ def verify_github_signature(payload: bytes, signature_header: str) -> bool:
     return hmac.compare_digest(expected, signature_header)
 
 
-def check_spot_price(token: str) -> dict:
+def check_vm_price(token: str, use_spot: bool, deadline: float) -> dict:
+    cache_key = (REGION, MACHINE_TYPE, use_spot)
+    now = time.time()
+    with _PRICE_CACHE_LOCK:
+        cached = _PRICE_CACHE.get(cache_key)
+        if cached and now - cached[0] < PRICE_CACHE_TTL_SECONDS:
+            return cached[1]
+
     vcpus, ram_gb = MACHINE_SPECS.get(MACHINE_TYPE, (2, 8))
+    usage_type = "Preemptible" if use_spot else "OnDemand"
     cpu_rate = None
     ram_rate = None
     page_token = None
 
     while cpu_rate is None or ram_rate is None:
+        remaining = deadline - time.time()
+        if remaining <= 0.5:
+            raise TimeoutError("Price Guard check exceeded webhook deadline")
         params = {"currencyCode": "USD", "pageSize": "5000"}
         if page_token:
             params["pageToken"] = page_token
@@ -77,12 +92,12 @@ def check_spot_price(token: str) -> dict:
             + urllib.parse.urlencode(params)
         )
         req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=min(4.0, remaining)) as resp:
             data = json.loads(resp.read().decode())
 
         for sku in data.get("skus", []):
             cat = sku.get("category", {})
-            if cat.get("resourceFamily") != "Compute" or cat.get("usageType") != "Preemptible":
+            if cat.get("resourceFamily") != "Compute" or cat.get("usageType") != usage_type:
                 continue
             if REGION not in sku.get("serviceRegions", []):
                 continue
@@ -104,10 +119,17 @@ def check_spot_price(token: str) -> dict:
             break
 
     if cpu_rate is None or ram_rate is None:
-        raise RuntimeError(f"Could not resolve Spot pricing for {MACHINE_TYPE} in {REGION}")
+        raise RuntimeError(f"Could not resolve {usage_type} pricing for {MACHINE_TYPE} in {REGION}")
 
     hourly = round((vcpus * cpu_rate) + (ram_gb * ram_rate), 4)
-    return {"hourly_usd": hourly, "seven_day_usd": round(hourly * 24 * 7, 2)}
+    result = {
+        "provisioning": "SPOT" if use_spot else "STANDARD",
+        "hourly_usd": hourly,
+        "seven_day_usd": round(hourly * 24 * 7, 2),
+    }
+    with _PRICE_CACHE_LOCK:
+        _PRICE_CACHE[cache_key] = (time.time(), result)
+    return result
 
 
 def gce_request(method: str, path: str, token: str) -> dict:
@@ -153,16 +175,27 @@ def wake_and_forward(raw_body: bytes, forward_headers: dict) -> None:
                 status = instance.get("status", "UNKNOWN")
                 if status != "STOPPING":
                     break
+            if status == "STOPPING":
+                logger.error("Jenkins VM is still STOPPING after 60s; aborting wake.")
+                return
 
-        if status != "RUNNING":
+        if status in ("TERMINATED", "STOPPED"):
             logger.info("Starting Jenkins VM (current status: %s)...", status)
             gce_request("POST", "/start", token)
+            status = "PROVISIONING"
+
+        if status != "RUNNING":
+            logger.info("Waiting for Jenkins VM to reach RUNNING (current status: %s)...", status)
             deadline = time.time() + 90
             while time.time() < deadline:
                 instance = gce_request("GET", "", token)
-                if instance.get("status") == "RUNNING":
+                status = instance.get("status", "UNKNOWN")
+                if status == "RUNNING":
                     break
                 time.sleep(3)
+            if status != "RUNNING":
+                logger.error("Jenkins VM did not reach RUNNING (last status: %s).", status)
+                return
 
         nat_ip = (
             instance.get("networkInterfaces", [{}])[0]
@@ -202,8 +235,12 @@ def github_webhook():
         return jsonify({"error": "Invalid webhook signature"}), 401
 
     try:
+        webhook_deadline = time.time() + 8.0
         token = get_gcp_token()
-        pricing = check_spot_price(token)
+        instance = gce_request("GET", "", token)
+        provisioning_model = instance.get("scheduling", {}).get("provisioningModel", "SPOT")
+        use_spot = provisioning_model != "STANDARD"
+        pricing = check_vm_price(token, use_spot=use_spot, deadline=webhook_deadline)
     except Exception as exc:
         return jsonify({"error": f"Price Guard check failed: {exc}"}), 503
 
