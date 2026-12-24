@@ -65,6 +65,7 @@ for ROLE in \
   roles/iam.serviceAccountAdmin \
   roles/iam.serviceAccountUser \
   roles/resourcemanager.projectIamAdmin \
+  roles/serviceusage.serviceUsageConsumer \
   roles/storage.objectAdmin; do
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
     --member="serviceAccount:${SA_EMAIL}" \
@@ -72,10 +73,10 @@ for ROLE in \
     --quiet >/dev/null
 done
 
-echo "==> Granting billing.admin on billing account ${BILLING_ACCOUNT_ID}..."
+echo "==> Granting billing.costsManager on billing account ${BILLING_ACCOUNT_ID}..."
 gcloud billing accounts add-iam-policy-binding "${BILLING_ACCOUNT_ID}" \
   --member="serviceAccount:${SA_EMAIL}" \
-  --role="roles/billing.admin" \
+  --role="roles/billing.costsManager" \
   --quiet >/dev/null
 
 echo "==> Ensuring JSON key exists at ${KEY_OUT} (outside git repo)..."

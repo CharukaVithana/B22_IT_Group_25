@@ -46,12 +46,12 @@ _PRICE_CACHE = {}
 _PRICE_CACHE_LOCK = threading.Lock()
 
 
-def get_gcp_token() -> str:
+def get_gcp_token(timeout: float = 5.0) -> str:
     req = urllib.request.Request(
         "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
         headers={"Metadata-Flavor": "Google"},
     )
-    with urllib.request.urlopen(req, timeout=5) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode())["access_token"]
 
 
@@ -132,14 +132,14 @@ def check_vm_price(token: str, use_spot: bool, deadline: float) -> dict:
     return result
 
 
-def gce_request(method: str, path: str, token: str) -> dict:
+def gce_request(method: str, path: str, token: str, timeout: float = 15.0) -> dict:
     url = f"https://compute.googleapis.com/compute/v1/projects/{PROJECT_ID}/zones/{ZONE}/instances/{INSTANCE_NAME}{path}"
     req = urllib.request.Request(
         url,
         method=method,
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode())
 
 
@@ -236,8 +236,11 @@ def github_webhook():
 
     try:
         webhook_deadline = time.time() + 8.0
-        token = get_gcp_token()
-        instance = gce_request("GET", "", token)
+        token = get_gcp_token(timeout=min(3.0, max(0.5, webhook_deadline - time.time())))
+        remaining = webhook_deadline - time.time()
+        if remaining <= 0.5:
+            raise TimeoutError("Webhook deadline exceeded before Compute check")
+        instance = gce_request("GET", "", token, timeout=min(4.0, remaining))
         provisioning_model = instance.get("scheduling", {}).get("provisioningModel", "SPOT")
         use_spot = provisioning_model != "STANDARD"
         pricing = check_vm_price(token, use_spot=use_spot, deadline=webhook_deadline)
