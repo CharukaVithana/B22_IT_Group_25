@@ -1,0 +1,117 @@
+name: Jenkins Infrastructure Deploy (Terraform)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Terraform action"
+        required: true
+        default: "plan"
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy-vm-only
+      use_spot:
+        description: "Use Spot VM (uncheck for On-Demand fallback)"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_REGION: us-west4
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - name: Set up Cloud SDK
+        if: inputs.action == 'apply'
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.5
+
+      - name: Terraform Init
+        run: terraform init -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
+
+      - name: Ensure Artifact Registry & Build Wake Proxy Image
+        if: inputs.action == 'apply'
+        id: build_proxy
+        run: |
+          if ! gcloud artifacts repositories describe jenkins-wake-proxy --location="${GCP_REGION}" >/dev/null 2>&1; then
+            terraform apply -auto-approve \
+              -target=google_artifact_registry_repository.wake_proxy \
+              -target=google_compute_firewall.jenkins_http \
+              -var="project_id=${{ secrets.GCP_PROJECT_ID }}" \
+              -var="billing_account_id=${{ secrets.GCP_BILLING_ACCOUNT_ID }}" \
+              -var="use_spot=${{ inputs.use_spot }}"
+          fi
+
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/jenkins-wake-proxy/wake-proxy:${GITHUB_SHA}"
+          gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+          docker build -t "${IMAGE}" ../wake-proxy
+          docker push "${IMAGE}"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+
+      - name: Terraform Plan
+        if: inputs.action == 'plan'
+        env:
+          TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_jenkins_watchdog_user: ${{ secrets.JENKINS_WATCHDOG_USER }}
+          TF_VAR_jenkins_watchdog_token: ${{ secrets.JENKINS_WATCHDOG_TOKEN }}
+          TF_VAR_tailscale_authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          TF_VAR_github_webhook_secret: ${{ secrets.GH_WEBHOOK_SECRET }}
+          TF_VAR_jenkins_base_url: ${{ secrets.JENKINS_BASE_URL }}
+          TF_VAR_wake_proxy_image: "${{ env.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/jenkins-wake-proxy/wake-proxy:${{ github.sha }}"
+          TF_VAR_use_spot: ${{ inputs.use_spot }}
+        run: terraform plan
+
+      - name: Terraform Apply
+        if: inputs.action == 'apply'
+        env:
+          TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_jenkins_watchdog_user: ${{ secrets.JENKINS_WATCHDOG_USER }}
+          TF_VAR_jenkins_watchdog_token: ${{ secrets.JENKINS_WATCHDOG_TOKEN }}
+          TF_VAR_tailscale_authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          TF_VAR_github_webhook_secret: ${{ secrets.GH_WEBHOOK_SECRET }}
+          TF_VAR_jenkins_base_url: ${{ secrets.JENKINS_BASE_URL }}
+          TF_VAR_wake_proxy_image: ${{ steps.build_proxy.outputs.image }}
+          TF_VAR_use_spot: ${{ inputs.use_spot }}
+        run: |
+          terraform apply -auto-approve
+
+          WEBHOOK_URL=$(terraform output -raw wake_proxy_webhook_url)
+          echo "### Infrastructure Applied" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Wake Proxy Webhook URL:** \`${WEBHOOK_URL}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Terraform Destroy VM Only (preserves jenkins-data-disk)
+        if: inputs.action == 'destroy-vm-only'
+        env:
+          TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_use_spot: ${{ inputs.use_spot }}
+        run: terraform destroy -auto-approve -target=google_compute_instance.jenkins

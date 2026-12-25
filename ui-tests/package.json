@@ -1,0 +1,13 @@
+{
+  "name": "itqa-ui-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ITQA Group 25 - UI Test Suite (Cypress)",
+  "scripts": {
+    "test": "cypress run",
+    "test:open": "cypress open"
+  },
+  "devDependencies": {
+    "cypress": "^13.15.0"
+  }
+}

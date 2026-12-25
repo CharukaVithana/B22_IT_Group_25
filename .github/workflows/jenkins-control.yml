@@ -1,0 +1,130 @@
+name: Jenkins VM Control (Start / Stop / Status)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "VM action"
+        required: true
+        default: "start"
+        type: choice
+        options:
+          - start
+          - stop
+          - status
+      max_hourly_usd:
+        description: "Price Guard cap in USD/hour"
+        required: false
+        default: "0.05"
+        type: string
+      emergency_override:
+        description: "Override Price Guard cap if exceeded"
+        required: false
+        default: false
+        type: boolean
+      override_reason:
+        description: "Reason for emergency override (logged)"
+        required: false
+        default: ""
+        type: string
+      on_demand_fallback:
+        description: "Switch VM to On-Demand if Spot is unavailable"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_REGION: us-west4
+  GCP_ZONE: us-west4-b
+  INSTANCE_NAME: jenkins-ci-vm
+  MACHINE_TYPE: e2-standard-2
+
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Setup Terraform (for on-demand fallback)
+        if: inputs.action == 'start' && inputs.on_demand_fallback == true
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.5
+
+      - name: Run Price Guard (on start)
+        if: inputs.action == 'start'
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          MAX_HOURLY_USD: ${{ inputs.max_hourly_usd }}
+          ON_DEMAND_FALLBACK: ${{ inputs.on_demand_fallback }}
+          EMERGENCY_OVERRIDE: ${{ inputs.emergency_override }}
+          OVERRIDE_REASON: ${{ inputs.override_reason }}
+        run: |
+          export GCP_ACCESS_TOKEN=$(gcloud auth print-access-token)
+          ARGS=(--region "${GCP_REGION}" --machine-type "${MACHINE_TYPE}" --max-hourly-usd "${MAX_HOURLY_USD}")
+          PROVISIONING_MODEL=$(gcloud compute instances describe "${INSTANCE_NAME}" --zone="${GCP_ZONE}" --format="get(scheduling.provisioningModel)" 2>/dev/null || echo "")
+          if [ "${ON_DEMAND_FALLBACK}" = "true" ] || [ "${PROVISIONING_MODEL}" = "STANDARD" ]; then
+            ARGS+=(--on-demand)
+          fi
+          if [ "${EMERGENCY_OVERRIDE}" = "true" ]; then
+            ARGS+=(--emergency-override --reason "${OVERRIDE_REASON}")
+          fi
+          python3 infra/scripts/price_guard.py "${ARGS[@]}"
+
+      - name: Switch VM to On-Demand via Terraform (if requested)
+        if: inputs.action == 'start' && inputs.on_demand_fallback == true
+        working-directory: infra/terraform
+        env:
+          TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_jenkins_watchdog_user: ${{ secrets.JENKINS_WATCHDOG_USER }}
+          TF_VAR_jenkins_watchdog_token: ${{ secrets.JENKINS_WATCHDOG_TOKEN }}
+          TF_VAR_tailscale_authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          TF_VAR_github_webhook_secret: ${{ secrets.GH_WEBHOOK_SECRET }}
+          TF_VAR_use_spot: "false"
+        run: |
+          terraform init -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
+          terraform apply -auto-approve \
+            -target=google_compute_instance.jenkins \
+            -target=google_compute_instance_iam_member.wake_proxy_compute
+
+      - name: Start Jenkins VM
+        if: inputs.action == 'start'
+        run: |
+          if ! gcloud compute instances start "${INSTANCE_NAME}" --zone="${GCP_ZONE}"; then
+            echo "Failed to start VM (possible ZONE_RESOURCE_POOL_EXHAUSTED)."
+            echo "Re-run this workflow with on_demand_fallback=true to switch to On-Demand."
+            exit 1
+          fi
+          echo "### Jenkins Started" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Access:** via Tailscale Funnel" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Auto-shutdown:** 20 minutes after idle" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Stop Jenkins VM
+        if: inputs.action == 'stop'
+        run: |
+          gcloud compute instances stop "${INSTANCE_NAME}" --zone="${GCP_ZONE}"
+          echo "### Jenkins Stopped" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Jenkins VM Status
+        if: inputs.action == 'status'
+        run: |
+          STATUS=$(gcloud compute instances describe "${INSTANCE_NAME}" --zone="${GCP_ZONE}" --format="get(status)")
+          echo "### Jenkins Status: ${STATUS}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Access:** via Tailscale Funnel" >> "$GITHUB_STEP_SUMMARY"
