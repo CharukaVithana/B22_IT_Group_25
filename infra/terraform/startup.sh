@@ -2,8 +2,21 @@
 set -euo pipefail
 
 IDLE_LIMIT_MINUTES="${idle_shutdown_minutes}"
+PROJECT_ID="${project_id}"
+TAILSCALE_SECRET_ID="${tailscale_authkey_secret}"
+WATCHDOG_TOKEN_SECRET_ID="${jenkins_watchdog_token_secret}"
 DISK_DEV="/dev/disk/by-id/google-jenkins-data"
 MOUNT_DIR="/var/lib/jenkins"
+
+fetch_gcp_secret() {
+  local secret_id="$1"
+  local token
+  token=$(curl -sf -H "Metadata-Flavor: Google" \
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" | jq -r '.access_token')
+  curl -sf -H "Authorization: Bearer $${token}" \
+    "https://secretmanager.googleapis.com/v1/projects/$${PROJECT_ID}/secrets/$${secret_id}/versions/latest:access" \
+    | jq -r '.payload.data' | base64 -d
+}
 
 echo "[startup] Mounting persistent Jenkins data disk..."
 mkdir -p "$MOUNT_DIR"
@@ -57,22 +70,30 @@ EOF
 
 docker compose -f /opt/jenkins/docker-compose.yml up -d
 
-if [ -n "${tailscale_authkey}" ]; then
+if [ -n "$TAILSCALE_SECRET_ID" ]; then
   echo "[startup] Configuring Tailscale Funnel (itqa-g25-jenkins)..."
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL https://tailscale.com/install.sh | sh
   fi
-  tailscale up --authkey="${tailscale_authkey}" --hostname="itqa-g25-jenkins" --accept-routes=false
-  tailscale funnel --bg 8080 || true
+  if TS_KEY=$(fetch_gcp_secret "$TAILSCALE_SECRET_ID"); then
+    tailscale up --authkey="$TS_KEY" --hostname="itqa-g25-jenkins" --accept-routes=false || true
+    unset TS_KEY
+    tailscale funnel --bg 8080 || true
+  else
+    echo "[startup] WARNING: Failed to fetch Tailscale authkey from Secret Manager; continuing startup."
+  fi
 fi
 
 echo "[startup] Installing idle auto-shutdown watchdog ($IDLE_LIMIT_MINUTES min)..."
-if [ -n "${jenkins_watchdog_user}" ] && [ -n "${jenkins_watchdog_token}" ]; then
-  cat <<'ENVEOF' > /etc/jenkins-watchdog.env
-JENKINS_USER=${jenkins_watchdog_user}
-JENKINS_TOKEN=${jenkins_watchdog_token}
-ENVEOF
-  chmod 600 /etc/jenkins-watchdog.env
+if [ -n "${jenkins_watchdog_user}" ] && [ -n "$WATCHDOG_TOKEN_SECRET_ID" ]; then
+  if WD_TOKEN=$(fetch_gcp_secret "$WATCHDOG_TOKEN_SECRET_ID"); then
+    umask 077
+    printf 'JENKINS_USER=%q\nJENKINS_TOKEN=%q\n' "${jenkins_watchdog_user}" "$WD_TOKEN" > /etc/jenkins-watchdog.env
+    unset WD_TOKEN
+    chmod 600 /etc/jenkins-watchdog.env
+  else
+    echo "[startup] WARNING: Failed to fetch Jenkins watchdog token from Secret Manager; continuing startup."
+  fi
 fi
 cat <<EOF > /usr/local/bin/jenkins-idle-watchdog.sh
 #!/usr/bin/env bash

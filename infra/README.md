@@ -65,20 +65,25 @@ infra/
 
 ## 1. One-Time GCP Bootstrap
 
-1. Copy `.env.example` to `.env` (gitignored) and fill in your GCP Project ID and Billing Account ID:
+1. Copy `.env.example` to `.env` (gitignored) and fill in your GCP Project ID, Billing Account ID, and GitHub repository (`GITHUB_REPO=owner/name`):
    ```bash
    cp .env.example .env
    ```
-2. Run the idempotent bootstrap script:
+2. Run the idempotent bootstrap script (configures Workload Identity Federation — no JSON key needed):
    ```bash
    bash infra/scripts/bootstrap_gcp.sh
    ```
-3. Add the 4 printed secrets to your GitHub repository (**Settings → Secrets and variables → Actions**):
+3. Add the 5 printed secrets to your GitHub repository (**Settings → Secrets and variables → Actions**):
    - `GCP_PROJECT_ID`
    - `GCP_BILLING_ACCOUNT_ID`
    - `TF_STATE_BUCKET`
-   - `GCP_SA_KEY`
-4. Delete the temporary local key file printed by the script (`rm -f /tmp/gcp-sa-key-*.json`).
+   - `GCP_WIF_PROVIDER`
+   - `GCP_SA_EMAIL`
+4. Optional secrets for auto-wake & Tailscale Funnel:
+   - `GH_WEBHOOK_SECRET` (random HMAC secret, also set in GitHub Webhook settings)
+   - `JENKINS_BASE_URL` (your Tailscale Funnel `https://` URL)
+   - `TAILSCALE_AUTHKEY` (ephemeral reusable Tailscale auth key)
+   - `JENKINS_WATCHDOG_USER` / `JENKINS_WATCHDOG_TOKEN` (authenticated idle watchdog)
 
 ---
 

@@ -2,11 +2,13 @@
 Cloud Run Auto-Wake Webhook Proxy for Ephemeral Jenkins on GCP.
 
 Receives GitHub push webhooks, verifies X-Hub-Signature-256, checks the GCP
-Spot Price Guard synchronously, returns 202 Accepted immediately (to stay
-within GitHub's 10-second webhook timeout), and asynchronously starts the
-stopped Jenkins VM, waits for Jenkins :8080, and forwards the webhook payload.
+Spot Price Guard synchronously, enqueues a durable Cloud Task before returning
+202 Accepted (to stay within GitHub's 10-second webhook timeout), and handles
+the Cloud Task callback at /tasks/wake to start the stopped Jenkins VM, wait
+for Jenkins :8080, and forward the webhook payload with automatic retries.
 """
 
+import base64
 import hashlib
 import hmac
 import json
@@ -32,7 +34,10 @@ INSTANCE_NAME = os.environ.get("JENKINS_INSTANCE_NAME", "jenkins-ci-vm")
 MACHINE_TYPE = os.environ.get("JENKINS_MACHINE_TYPE", "e2-standard-2")
 MAX_HOURLY_USD = float(os.environ.get("MAX_HOURLY_USD", "0.05"))
 WEBHOOK_SECRET = os.environ.get("GITHUB_WEBHOOK_SECRET", "")
-BOOT_TIMEOUT_SECONDS = int(os.environ.get("BOOT_TIMEOUT_SECONDS", "180"))
+CLOUD_TASKS_QUEUE = os.environ.get("CLOUD_TASKS_QUEUE", "jenkins-wake-queue")
+WAKE_PROXY_URL = os.environ.get("WAKE_PROXY_URL", "").rstrip("/")
+JENKINS_BASE_URL = os.environ.get("JENKINS_BASE_URL", "").rstrip("/")
+BOOT_TIMEOUT_SECONDS = int(os.environ.get("BOOT_TIMEOUT_SECONDS", "150"))
 PRICE_CACHE_TTL_SECONDS = int(os.environ.get("PRICE_CACHE_TTL_SECONDS", "900"))
 
 COMPUTE_ENGINE_SERVICE_ID = "6F81-5844-456A"
@@ -42,8 +47,29 @@ MACHINE_SPECS = {
     "e2-standard-4": (4, 16),
 }
 
+# Region-specific baseline E2 rates (USD/hr per vCPU and per GiB RAM) used only if
+# the Billing Catalog API times out or rate-limits (429) on a cold start.
+FALLBACK_E2_RATES = {
+    "us-west4": {
+        "Preemptible": (0.007638, 0.001023),
+        "OnDemand": (0.021811, 0.002923),
+    },
+    "us-central1": {
+        "Preemptible": (0.007638, 0.001023),
+        "OnDemand": (0.021811, 0.002923),
+    },
+}
+
 _PRICE_CACHE = {}
 _PRICE_CACHE_LOCK = threading.Lock()
+
+
+def get_task_auth_token() -> str:
+    if not WEBHOOK_SECRET:
+        return ""
+    return hmac.new(
+        WEBHOOK_SECRET.encode("utf-8"), b"cloud-tasks-wake", hashlib.sha256
+    ).hexdigest()
 
 
 def get_gcp_token(timeout: float = 5.0) -> str:
@@ -74,49 +100,69 @@ def check_vm_price(token: str, use_spot: bool, deadline: float) -> dict:
         if cached and now - cached[0] < PRICE_CACHE_TTL_SECONDS:
             return cached[1]
 
-    vcpus, ram_gb = MACHINE_SPECS.get(MACHINE_TYPE, (2, 8))
+    if MACHINE_TYPE not in MACHINE_SPECS:
+        raise ValueError(f"Unsupported machine type for Price Guard: {MACHINE_TYPE}")
+    vcpus, ram_gb = MACHINE_SPECS[MACHINE_TYPE]
     usage_type = "Preemptible" if use_spot else "OnDemand"
     cpu_rate = None
     ram_rate = None
     page_token = None
 
-    while cpu_rate is None or ram_rate is None:
-        remaining = deadline - time.time()
-        if remaining <= 0.5:
-            raise TimeoutError("Price Guard check exceeded webhook deadline")
-        params = {"currencyCode": "USD", "pageSize": "5000"}
-        if page_token:
-            params["pageToken"] = page_token
-        url = (
-            f"https://cloudbilling.googleapis.com/v1/services/{COMPUTE_ENGINE_SERVICE_ID}/skus?"
-            + urllib.parse.urlencode(params)
-        )
-        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-        with urllib.request.urlopen(req, timeout=min(4.0, remaining)) as resp:
-            data = json.loads(resp.read().decode())
+    used_fallback = False
+    try:
+        while cpu_rate is None or ram_rate is None:
+            remaining = deadline - time.time()
+            if remaining <= 0.5:
+                raise TimeoutError("Price Guard check exceeded webhook deadline")
+            params = {"currencyCode": "USD", "pageSize": "5000"}
+            if page_token:
+                params["pageToken"] = page_token
+            url = (
+                f"https://cloudbilling.googleapis.com/v1/services/{COMPUTE_ENGINE_SERVICE_ID}/skus?"
+                + urllib.parse.urlencode(params)
+            )
+            req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+            with urllib.request.urlopen(req, timeout=min(4.0, remaining)) as resp:
+                data = json.loads(resp.read().decode())
 
-        for sku in data.get("skus", []):
-            cat = sku.get("category", {})
-            if cat.get("resourceFamily") != "Compute" or cat.get("usageType") != usage_type:
-                continue
-            if REGION not in sku.get("serviceRegions", []):
-                continue
-            desc = sku.get("description", "")
-            if "E2 Instance" not in desc or any(x in desc for x in ("Custom", "Sole Tenancy", "Commitment")):
-                continue
-            tiered = sku.get("pricingInfo", [{}])[0].get("pricingExpression", {}).get("tieredRates", [])
-            if not tiered:
-                continue
-            unit_price = tiered[-1].get("unitPrice", {})
-            price = float(unit_price.get("units", 0)) + float(unit_price.get("nanos", 0)) / 1e9
-            if "Core" in desc and cpu_rate is None:
-                cpu_rate = price
-            elif "Ram" in desc and ram_rate is None:
-                ram_rate = price
+            for sku in data.get("skus", []):
+                cat = sku.get("category", {})
+                if cat.get("resourceFamily") != "Compute" or cat.get("usageType") != usage_type:
+                    continue
+                if REGION not in sku.get("serviceRegions", []):
+                    continue
+                desc = sku.get("description", "")
+                if "E2 Instance" not in desc or any(x in desc for x in ("Custom", "Sole Tenancy", "Commitment")):
+                    continue
+                tiered = sku.get("pricingInfo", [{}])[0].get("pricingExpression", {}).get("tieredRates", [])
+                if not tiered:
+                    continue
+                unit_price = tiered[-1].get("unitPrice", {})
+                price = float(unit_price.get("units", 0)) + float(unit_price.get("nanos", 0)) / 1e9
+                if "Core" in desc and cpu_rate is None:
+                    cpu_rate = price
+                elif "Ram" in desc and ram_rate is None:
+                    ram_rate = price
 
-        page_token = data.get("nextPageToken")
-        if not page_token:
-            break
+            page_token = data.get("nextPageToken")
+            if not page_token:
+                break
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (429, 500, 502, 503, 504):
+            raise
+        fallback = FALLBACK_E2_RATES.get(REGION, {}).get(usage_type)
+        if not fallback:
+            raise
+        logger.warning("Billing Catalog API HTTP %s; using %s %s fallback rates.", exc.code, REGION, usage_type)
+        cpu_rate, ram_rate = fallback
+        used_fallback = True
+    except (TimeoutError, urllib.error.URLError) as exc:
+        fallback = FALLBACK_E2_RATES.get(REGION, {}).get(usage_type)
+        if not fallback:
+            raise
+        logger.warning("Billing Catalog API transient error (%s); using %s %s fallback rates.", exc, REGION, usage_type)
+        cpu_rate, ram_rate = fallback
+        used_fallback = True
 
     if cpu_rate is None or ram_rate is None:
         raise RuntimeError(f"Could not resolve {usage_type} pricing for {MACHINE_TYPE} in {REGION}")
@@ -127,8 +173,9 @@ def check_vm_price(token: str, use_spot: bool, deadline: float) -> dict:
         "hourly_usd": hourly,
         "seven_day_usd": round(hourly * 24 * 7, 2),
     }
-    with _PRICE_CACHE_LOCK:
-        _PRICE_CACHE[cache_key] = (time.time(), result)
+    if not used_fallback:
+        with _PRICE_CACHE_LOCK:
+            _PRICE_CACHE[cache_key] = (time.time(), result)
     return result
 
 
@@ -143,9 +190,54 @@ def gce_request(method: str, path: str, token: str, timeout: float = 15.0) -> di
         return json.loads(resp.read().decode())
 
 
-def wait_for_jenkins(ip: str, timeout_s: int) -> bool:
+def enqueue_wake_task(
+    token: str,
+    target_url: str,
+    raw_body: bytes,
+    forward_headers: dict,
+    timeout: float = 4.0,
+) -> dict:
+    """Enqueue a durable Cloud Task that calls POST /tasks/wake on this service."""
+    envelope = json.dumps({
+        "raw_body_b64": base64.b64encode(raw_body).decode("ascii"),
+        "forward_headers": forward_headers,
+    }).encode("utf-8")
+
+    task_payload = {
+        "task": {
+            "httpRequest": {
+                "httpMethod": "POST",
+                "url": target_url,
+                "headers": {
+                    "Content-Type": "application/json",
+                    "X-Wake-Task-Secret": get_task_auth_token(),
+                },
+                "body": base64.b64encode(envelope).decode("ascii"),
+            },
+            "dispatchDeadline": "300s",
+        }
+    }
+
+    url = (
+        f"https://cloudtasks.googleapis.com/v2/projects/{PROJECT_ID}"
+        f"/locations/{REGION}/queues/{CLOUD_TASKS_QUEUE}/tasks"
+    )
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(task_payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode())
+
+
+def wait_for_jenkins(base_url: str, timeout_s: int) -> bool:
     deadline = time.time() + timeout_s
-    url = f"http://{ip}:8080/login"
+    url = f"{base_url}/login"
     while time.time() < deadline:
         try:
             with urllib.request.urlopen(url, timeout=5) as resp:
@@ -161,65 +253,56 @@ def wait_for_jenkins(ip: str, timeout_s: int) -> bool:
 
 
 def wake_and_forward(raw_body: bytes, forward_headers: dict) -> None:
-    try:
-        token = get_gcp_token()
-        instance = gce_request("GET", "", token)
-        status = instance.get("status", "UNKNOWN")
+    if not JENKINS_BASE_URL or not JENKINS_BASE_URL.startswith("https://"):
+        raise RuntimeError(
+            "JENKINS_BASE_URL must be configured with an https:// endpoint (e.g. Tailscale Funnel URL)."
+        )
+    jenkins_base = JENKINS_BASE_URL
 
-        # If VM is currently stopping, wait for it to finish stopping first
+    token = get_gcp_token()
+    instance = gce_request("GET", "", token)
+    status = instance.get("status", "UNKNOWN")
+
+    # If VM is currently stopping, wait for it to finish stopping first
+    if status == "STOPPING":
+        stop_deadline = time.time() + 45
+        while time.time() < stop_deadline:
+            time.sleep(3)
+            instance = gce_request("GET", "", token)
+            status = instance.get("status", "UNKNOWN")
+            if status != "STOPPING":
+                break
         if status == "STOPPING":
-            stop_deadline = time.time() + 60
-            while time.time() < stop_deadline:
-                time.sleep(3)
-                instance = gce_request("GET", "", token)
-                status = instance.get("status", "UNKNOWN")
-                if status != "STOPPING":
-                    break
-            if status == "STOPPING":
-                logger.error("Jenkins VM is still STOPPING after 60s; aborting wake.")
-                return
+            raise RuntimeError("Jenkins VM is still STOPPING after 45s; will retry.")
 
-        if status in ("TERMINATED", "STOPPED"):
-            logger.info("Starting Jenkins VM (current status: %s)...", status)
-            gce_request("POST", "/start", token)
-            status = "PROVISIONING"
+    if status in ("TERMINATED", "STOPPED"):
+        logger.info("Starting Jenkins VM (current status: %s)...", status)
+        gce_request("POST", "/start", token)
+        status = "PROVISIONING"
 
+    if status != "RUNNING":
+        logger.info("Waiting for Jenkins VM to reach RUNNING (current status: %s)...", status)
+        deadline = time.time() + 75
+        while time.time() < deadline:
+            instance = gce_request("GET", "", token)
+            status = instance.get("status", "UNKNOWN")
+            if status == "RUNNING":
+                break
+            time.sleep(3)
         if status != "RUNNING":
-            logger.info("Waiting for Jenkins VM to reach RUNNING (current status: %s)...", status)
-            deadline = time.time() + 90
-            while time.time() < deadline:
-                instance = gce_request("GET", "", token)
-                status = instance.get("status", "UNKNOWN")
-                if status == "RUNNING":
-                    break
-                time.sleep(3)
-            if status != "RUNNING":
-                logger.error("Jenkins VM did not reach RUNNING (last status: %s).", status)
-                return
+            raise RuntimeError(f"Jenkins VM did not reach RUNNING (last status: {status}).")
 
-        nat_ip = (
-            instance.get("networkInterfaces", [{}])[0]
-            .get("accessConfigs", [{}])[0]
-            .get("natIP")
-        )
-        if not nat_ip:
-            logger.error("Jenkins VM has no external IP.")
-            return
+    if not wait_for_jenkins(jenkins_base, BOOT_TIMEOUT_SECONDS):
+        raise RuntimeError(f"Timed out waiting for Jenkins at {jenkins_base}")
 
-        if not wait_for_jenkins(nat_ip, BOOT_TIMEOUT_SECONDS):
-            logger.error("Timed out waiting for Jenkins at http://%s:8080", nat_ip)
-            return
-
-        fwd_req = urllib.request.Request(
-            f"http://{nat_ip}:8080/github-webhook/",
-            data=raw_body,
-            headers=forward_headers,
-            method="POST",
-        )
-        with urllib.request.urlopen(fwd_req, timeout=15) as resp:
-            logger.info("Forwarded webhook to Jenkins (%s), status=%s", nat_ip, resp.status)
-    except Exception as exc:
-        logger.exception("Async wake_and_forward failed: %s", exc)
+    fwd_req = urllib.request.Request(
+        f"{jenkins_base}/github-webhook/",
+        data=raw_body,
+        headers=forward_headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(fwd_req, timeout=15) as resp:
+        logger.info("Forwarded webhook to Jenkins (%s), status=%s", jenkins_base, resp.status)
 
 
 @app.route("/health", methods=["GET"])
@@ -233,6 +316,9 @@ def github_webhook():
     sig = request.headers.get("X-Hub-Signature-256", "")
     if not verify_github_signature(raw_body, sig):
         return jsonify({"error": "Invalid webhook signature"}), 401
+
+    if not JENKINS_BASE_URL or not JENKINS_BASE_URL.startswith("https://"):
+        return jsonify({"error": "JENKINS_BASE_URL is not configured with an https:// endpoint"}), 503
 
     try:
         webhook_deadline = time.time() + 8.0
@@ -262,18 +348,48 @@ def github_webhook():
         "X-Hub-Signature-256": sig,
     }
 
-    # Return 202 immediately so GitHub's 10s webhook timeout is never exceeded
-    threading.Thread(
-        target=wake_and_forward,
-        args=(raw_body, forward_headers),
-        daemon=False,
-    ).start()
+    base_url = WAKE_PROXY_URL or request.url_root.rstrip("/")
+    if base_url.startswith("http://") and not base_url.startswith("http://localhost") and not base_url.startswith("http://127.0.0.1"):
+        base_url = "https://" + base_url[len("http://"):]
+    target_url = f"{base_url}/tasks/wake"
+
+    try:
+        remaining = max(1.0, webhook_deadline - time.time())
+        task = enqueue_wake_task(token, target_url, raw_body, forward_headers, timeout=min(4.0, remaining))
+    except Exception as exc:
+        logger.exception("Failed to enqueue Cloud Task: %s", exc)
+        return jsonify({"error": f"Failed to enqueue wake task: {exc}"}), 503
 
     return jsonify({
         "status": "accepted",
-        "message": "Price Guard passed; waking Jenkins VM and forwarding webhook asynchronously.",
+        "message": "Price Guard passed; enqueued durable Cloud Task to wake Jenkins VM and forward webhook.",
+        "task": task.get("name", ""),
         "pricing": pricing,
     }), 202
+
+
+@app.route("/tasks/wake", methods=["POST"])
+def handle_wake_task():
+    expected = get_task_auth_token()
+    provided = request.headers.get("X-Wake-Task-Secret", "")
+    if not expected or not hmac.compare_digest(expected, provided):
+        return jsonify({"error": "Unauthorized task caller"}), 401
+
+    try:
+        envelope = request.get_json(force=True)
+        raw_body = base64.b64decode(envelope["raw_body_b64"])
+        forward_headers = envelope["forward_headers"]
+    except Exception as exc:
+        logger.error("Malformed task payload: %s", exc)
+        return jsonify({"error": "Malformed task payload"}), 400
+
+    try:
+        wake_and_forward(raw_body, forward_headers)
+    except Exception as exc:
+        logger.exception("Wake task failed (Cloud Tasks will retry): %s", exc)
+        return jsonify({"error": str(exc)}), 500
+
+    return jsonify({"status": "forwarded"}), 200
 
 
 if __name__ == "__main__":

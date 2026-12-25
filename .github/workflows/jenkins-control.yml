@@ -35,6 +35,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 env:
   GCP_REGION: us-west4
@@ -49,10 +50,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Authenticate to Google Cloud
+      - name: Authenticate to Google Cloud (WIF)
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
@@ -88,15 +90,19 @@ jobs:
       - name: Switch VM to On-Demand via Terraform (if requested)
         if: inputs.action == 'start' && inputs.on_demand_fallback == true
         working-directory: infra/terraform
+        env:
+          TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_jenkins_watchdog_user: ${{ secrets.JENKINS_WATCHDOG_USER }}
+          TF_VAR_jenkins_watchdog_token: ${{ secrets.JENKINS_WATCHDOG_TOKEN }}
+          TF_VAR_tailscale_authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          TF_VAR_github_webhook_secret: ${{ secrets.GH_WEBHOOK_SECRET }}
+          TF_VAR_use_spot: "false"
         run: |
           terraform init -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
           terraform apply -auto-approve \
-            -var="project_id=${{ secrets.GCP_PROJECT_ID }}" \
-            -var="billing_account_id=${{ secrets.GCP_BILLING_ACCOUNT_ID }}" \
-            -var="jenkins_watchdog_user=${{ secrets.JENKINS_WATCHDOG_USER }}" \
-            -var="jenkins_watchdog_token=${{ secrets.JENKINS_WATCHDOG_TOKEN }}" \
-            -var="tailscale_authkey=${{ secrets.TAILSCALE_AUTHKEY }}" \
-            -var="use_spot=false"
+            -target=google_compute_instance.jenkins \
+            -target=google_compute_instance_iam_member.wake_proxy_compute
 
       - name: Start Jenkins VM
         if: inputs.action == 'start'
@@ -106,9 +112,8 @@ jobs:
             echo "Re-run this workflow with on_demand_fallback=true to switch to On-Demand."
             exit 1
           fi
-          IP=$(gcloud compute instances describe "${INSTANCE_NAME}" --zone="${GCP_ZONE}" --format="get(networkInterfaces[0].accessConfigs[0].natIP)")
           echo "### Jenkins Started" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **URL:** http://${IP}:8080" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Access:** via Tailscale Funnel" >> "$GITHUB_STEP_SUMMARY"
           echo "- **Auto-shutdown:** 20 minutes after idle" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Stop Jenkins VM
@@ -121,8 +126,5 @@ jobs:
         if: inputs.action == 'status'
         run: |
           STATUS=$(gcloud compute instances describe "${INSTANCE_NAME}" --zone="${GCP_ZONE}" --format="get(status)")
-          IP=$(gcloud compute instances describe "${INSTANCE_NAME}" --zone="${GCP_ZONE}" --format="get(networkInterfaces[0].accessConfigs[0].natIP)")
           echo "### Jenkins Status: ${STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "${IP}" ]; then
-            echo "- **URL:** http://${IP}:8080" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          echo "- **Access:** via Tailscale Funnel" >> "$GITHUB_STEP_SUMMARY"
