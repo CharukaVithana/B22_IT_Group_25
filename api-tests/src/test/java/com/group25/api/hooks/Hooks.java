@@ -3,11 +3,12 @@ package com.group25.api.hooks;
 import com.group25.api.clients.AuthApi;
 import com.group25.api.clients.UserApi;
 import com.group25.api.context.TestContext;
+import com.group25.api.utils.SafeResponse;
 import io.cucumber.java.After;
 import io.cucumber.java.Scenario;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public class Hooks {
 
@@ -26,10 +27,16 @@ public class Hooks {
             return;
         }
         String adminToken = authApi.adminToken();
-        for (String account : context.createdAccounts) {
-            List<Integer> activeIds = userApi.list(adminToken, Map.of("search", account, "status", "ACTIVE"))
-                    .jsonPath().getList("data.content.id");
-            activeIds.forEach(id -> userApi.deactivate(adminToken, id));
+        List<String> failures = new ArrayList<>();
+        for (String username : context.createdAccounts) {
+            try {
+                userApi.deactivateIfActive(adminToken, username);
+            } catch (IllegalStateException e) {
+                failures.add(e.getMessage());
+            }
+        }
+        if (!failures.isEmpty()) {
+            throw new IllegalStateException("Cleanup left accounts active: " + failures);
         }
     }
 
@@ -37,7 +44,7 @@ public class Hooks {
     @After(order = 2)
     public void attachResponseOnFailure(Scenario scenario) {
         if (scenario.isFailed() && context.response != null) {
-            scenario.attach(context.response.asPrettyString(), "text/plain",
+            scenario.attach(SafeResponse.prettyText(context.response), "text/plain",
                     "Last response - HTTP " + context.response.getStatusCode());
         }
     }
