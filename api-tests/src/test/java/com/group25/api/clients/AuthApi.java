@@ -25,7 +25,7 @@ public class AuthApi extends BaseApiClient {
 
     /**
      * Registers the way the Client App page does. The page adds the X-Requested-With header, and accounts
-     * created without it cannot log in (BUG_010), so scenarios that need a working login use this one.
+     * created without it cannot log in, so scenarios that need a working login use this one.
      */
     public Response registerFromWebPage(Map<String, Object> details) {
         return request().header("X-Requested-With", "XMLHttpRequest")
