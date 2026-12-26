@@ -11,7 +11,7 @@ import static io.cucumber.junit.platform.engine.Constants.PLUGIN_PROPERTY_NAME;
 @Suite
 @IncludeEngines("cucumber")
 @SelectClasspathResource("features")
-@ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "com.group25.api.steps")
+@ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "com.group25.api.steps, com.group25.api.hooks")
 @ConfigurationParameter(
         key = PLUGIN_PROPERTY_NAME,
         value = "pretty, html:target/cucumber-reports/api-report.html, json:target/cucumber-reports/api-report.json"
