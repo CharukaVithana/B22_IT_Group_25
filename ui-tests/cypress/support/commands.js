@@ -59,7 +59,7 @@ Cypress.Commands.add('newClientDetails', () => {
 
 /**
  * Registers a new client. The X-Requested-With header is what the Register page sends; accounts created
- * without it cannot log in (BUG_010).
+ * without it cannot log in.
  */
 Cypress.Commands.add('registerClient', ({ headers = { 'X-Requested-With': 'XMLHttpRequest' } } = {}) =>
   cy.newClientDetails().then((client) =>
