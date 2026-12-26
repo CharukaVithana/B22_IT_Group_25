@@ -2,12 +2,41 @@
 
 const createdAccounts = [];
 
-const requestAs = (token, method, url, body) =>
-  cy.request({ method, url, body, headers: { Authorization: `Bearer ${token}` } }).its('body.data');
+/**
+ * Sends a setup request and returns the "data" part of the response. A failed cy.request prints the request
+ * headers and body, so failures are reported here without the token or password.
+ */
+const send = ({ method = 'GET', url, body, token, headers = {} }) =>
+  cy
+    .request({
+      method,
+      url,
+      body,
+      headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
+      failOnStatusCode: false,
+      log: false,
+    })
+    .then(({ status, body: response }) => {
+      if (status < 200 || status > 299) {
+        throw new Error(`${method} ${url} failed with HTTP ${status}: ${response?.message}`);
+      }
+      return cy.wrap(response.data ?? null, { log: false });
+    });
 
-const login = (url, username, password) =>
-  cy.request('POST', url, { username, password }).its('body.data');
+const clientLogin = ({ username, password }) =>
+  send({ method: 'POST', url: '/api/client/public/auth/login', body: { username, password } });
 
+const adminLogin = () =>
+  cy
+    .fixture('admin')
+    .then(({ username, password }) =>
+      send({ method: 'POST', url: '/api/admin/auth/login', body: { username, password } }),
+    );
+
+/**
+ * Stores a login for the next cy.visit(). Cypress runs the spec on the baseUrl origin, so the spec and the app
+ * share the same local storage, also before the first visit.
+ */
 const saveSession = (key, { token, expiresAt, user }) => {
   window.localStorage.setItem(
     key,
@@ -15,8 +44,11 @@ const saveSession = (key, { token, expiresAt, user }) => {
   );
 };
 
-const adminLogin = () =>
-  cy.fixture('admin').then(({ username, password }) => login('/api/admin/auth/login', username, password));
+/** The search also returns partial matches, so only the account with exactly this username is used. */
+const findUser = (token, username) =>
+  send({ url: `/api/admin/users?size=100&search=${encodeURIComponent(username)}`, token }).then(({ content }) =>
+    cy.wrap(content.find((user) => user.username === username) ?? null, { log: false }),
+  );
 
 /** Unique, valid registration details. Nothing is created yet. */
 Cypress.Commands.add('newClientDetails', () => {
@@ -27,60 +59,68 @@ Cypress.Commands.add('newClientDetails', () => {
 
 /**
  * Registers a new client. The X-Requested-With header is what the Register page sends; accounts created
- * without it cannot log in (BUG-CRAUM-01).
+ * without it cannot log in (BUG_010).
  */
 Cypress.Commands.add('registerClient', ({ headers = { 'X-Requested-With': 'XMLHttpRequest' } } = {}) =>
   cy.newClientDetails().then((client) =>
-    cy
-      .request({ method: 'POST', url: '/api/client/public/auth/register', body: client, headers })
-      .then(() => client),
+    send({ method: 'POST', url: '/api/client/public/auth/register', body: client, headers }).then(() => client),
   ),
 );
 
-Cypress.Commands.add('loginToClientApp', ({ username, password }) =>
-  login('/api/client/public/auth/login', username, password).then((data) => {
-    saveSession('qa.client.session', data);
-    return cy.wrap(data.token, { log: false });
-  }),
+/** Logs the browser in to the Client App. */
+Cypress.Commands.add('loginToClientApp', (client) =>
+  clientLogin(client).then((data) => saveSession('qa.client.session', data)),
 );
 
+/** Logs the browser in to the Admin App. */
 Cypress.Commands.add('loginToAdminApp', () =>
   adminLogin().then((data) => saveSession('qa.admin.session', data)),
 );
 
+/** Returns the user as the admin sees it, or null. */
+Cypress.Commands.add('findUser', (username) => adminLogin().then(({ token }) => findUser(token, username)));
+
 /** action: "activate" or "deactivate" */
 Cypress.Commands.add('changeUserStatus', (username, action) =>
   adminLogin().then(({ token }) =>
-    requestAs(token, 'GET', `/api/admin/users?search=${username}`).then(({ content }) =>
-      requestAs(token, 'PATCH', `/api/admin/users/${content[0].id}/${action}`),
-    ),
+    findUser(token, username).then((user) => {
+      if (!user) {
+        throw new Error(`User not found: ${username}`);
+      }
+      return send({ method: 'PATCH', url: `/api/admin/users/${user.id}/${action}`, token });
+    }),
   ),
 );
 
-/** Creates a plant in its own category and buys it as the given client. */
+/**
+ * Creates a plant in its own category and buys it as the given client. A number is added to the plant name,
+ * because names must be unique. The browser's login is not changed.
+ */
 Cypress.Commands.add('buyPlantAs', (client, { plantName, unitPrice, stock, quantity }) => {
   const suffix = Cypress._.random(1e5, 1e6 - 1);
-  return adminLogin().then(({ token }) =>
-    requestAs(token, 'POST', '/api/admin/categories', { name: `Main${suffix}` })
-      .then((main) =>
-        requestAs(token, 'POST', '/api/admin/categories', { name: `Sub${suffix}`, parentId: main.id }),
-      )
+  return adminLogin().then(({ token }) => {
+    const create = (url, body) => send({ method: 'POST', url, body, token });
+    return create('/api/admin/categories', { name: `Main${suffix}` })
+      .then((main) => create('/api/admin/categories', { name: `Sub${suffix}`, parentId: main.id }))
       .then((sub) =>
-        requestAs(token, 'POST', '/api/admin/plants', {
-          name: plantName,
+        create('/api/admin/plants', {
+          name: `${plantName} ${suffix}`,
           categoryId: sub.id,
           price: unitPrice,
           quantity: stock,
         }),
       )
       .then((plant) =>
-        cy
-          .loginToClientApp(client)
-          .then((clientToken) =>
-            requestAs(clientToken, 'POST', '/api/client/purchases', { plantId: plant.id, quantity }),
-          ),
-      ),
-  );
+        clientLogin(client).then((login) =>
+          send({
+            method: 'POST',
+            url: '/api/client/purchases',
+            body: { plantId: plant.id, quantity },
+            token: login.token,
+          }),
+        ),
+      );
+  });
 });
 
 /** The app cannot delete users, so the accounts a test created are deactivated. */
@@ -91,8 +131,10 @@ Cypress.Commands.add('deactivateCreatedAccounts', () => {
   }
   adminLogin().then(({ token }) => {
     usernames.forEach((username) => {
-      requestAs(token, 'GET', `/api/admin/users?status=ACTIVE&search=${username}`).then(({ content }) => {
-        content.forEach(({ id }) => requestAs(token, 'PATCH', `/api/admin/users/${id}/deactivate`));
+      findUser(token, username).then((user) => {
+        if (user?.status === 'ACTIVE') {
+          send({ method: 'PATCH', url: `/api/admin/users/${user.id}/deactivate`, token });
+        }
       });
     });
   });
