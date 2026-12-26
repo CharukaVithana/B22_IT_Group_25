@@ -1,26 +1,42 @@
 package com.group25.api.utils;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/** Reads a JSON request body from resources/payloads and replaces its {{placeholders}} with test values. */
+/** Reads a JSON request body from resources/payloads and replaces its "{{placeholders}}" with test values. */
 public final class PayloadLoader {
+
+    private static final Pattern PLACEHOLDER = Pattern.compile("\"\\{\\{(\\w+)}}\"");
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private PayloadLoader() {
     }
 
+    /** A null value is sent as a JSON null. A placeholder without a value is an error. */
     public static String load(String fileName, Map<String, ?> values) {
-        String json = read(fileName);
-        for (Map.Entry<String, ?> entry : values.entrySet()) {
-            json = json.replace("{{" + entry.getKey() + "}}", escape(entry.getValue().toString()));
+        return PLACEHOLDER.matcher(read(fileName)).replaceAll(placeholder -> {
+            String field = placeholder.group(1);
+            if (!values.containsKey(field)) {
+                throw new IllegalArgumentException("Missing a value for \"" + field + "\" in " + fileName);
+            }
+            return Matcher.quoteReplacement(toJson(values.get(field)));
+        });
+    }
+
+    private static String toJson(Object value) {
+        try {
+            return MAPPER.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new UncheckedIOException(e);
         }
-        if (json.contains("{{")) {
-            throw new IllegalArgumentException("Missing a value for " + fileName + ": " + json);
-        }
-        return json;
     }
 
     private static String read(String fileName) {
@@ -32,10 +48,5 @@ public final class PayloadLoader {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    /** Keeps the JSON valid when a value contains a backslash or a quote. */
-    private static String escape(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

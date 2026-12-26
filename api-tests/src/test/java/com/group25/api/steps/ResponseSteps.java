@@ -1,6 +1,7 @@
 package com.group25.api.steps;
 
 import com.group25.api.context.TestContext;
+import com.group25.api.utils.SafeResponse;
 import io.cucumber.java.en.Then;
 
 import java.util.Map;
@@ -19,7 +20,7 @@ public class ResponseSteps {
     @Then("the response status code should be {int}")
     public void verifyStatusCode(int expectedStatus) {
         assertEquals(expectedStatus, context.response.getStatusCode(),
-                "Unexpected HTTP status code. Response: " + context.response.asString());
+                "Unexpected HTTP status code. Response: " + SafeResponse.text(context.response));
     }
 
     @Then("the response message should be {string}")

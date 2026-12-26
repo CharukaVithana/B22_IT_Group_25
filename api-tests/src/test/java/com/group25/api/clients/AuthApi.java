@@ -25,7 +25,7 @@ public class AuthApi extends BaseApiClient {
 
     /**
      * Registers the way the Client App page does. The page adds the X-Requested-With header, and accounts
-     * created without it cannot log in (BUG-CRAUM-01), so scenarios that need a working login use this one.
+     * created without it cannot log in (BUG_010), so scenarios that need a working login use this one.
      */
     public Response registerFromWebPage(Map<String, Object> details) {
         return request().header("X-Requested-With", "XMLHttpRequest")
@@ -42,7 +42,8 @@ public class AuthApi extends BaseApiClient {
     }
 
     public String adminToken() {
-        return loginToAdminApp(Config.adminUsername(), Config.adminPassword()).jsonPath().getString("data.token");
+        return requireOk(loginToAdminApp(Config.adminUsername(), Config.adminPassword()), "Admin login")
+                .jsonPath().getString("data.token");
     }
 
     public Response accountDetails(String clientToken) {
@@ -50,6 +51,10 @@ public class AuthApi extends BaseApiClient {
     }
 
     private String credentials(Object username, Object password) {
-        return PayloadLoader.load("login.json", Map.of("username", username, "password", password));
+        // Map.of() does not accept null, and negative tests may need to send it.
+        Map<String, Object> values = new HashMap<>();
+        values.put("username", username);
+        values.put("password", password);
+        return PayloadLoader.load("login.json", values);
     }
 }

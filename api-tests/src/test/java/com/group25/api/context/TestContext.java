@@ -15,6 +15,6 @@ public class TestContext {
     public Map<String, Object> client;
     public String clientToken;
 
-    /** Search text of every account a scenario may have created, used by the cleanup hook. */
+    /** Username of every account a scenario may have created, used by the cleanup hook. */
     public final List<String> createdAccounts = new ArrayList<>();
 }
