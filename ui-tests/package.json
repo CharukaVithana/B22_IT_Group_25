@@ -5,6 +5,8 @@
   "description": "ITQA Group 25 - UI Test Suite (Cypress)",
   "scripts": {
     "test": "cypress run",
+    "test:regression": "cypress run --config excludeSpecPattern=cypress/e2e/known-bugs/**",
+    "test:known-bugs": "cypress run --spec cypress/e2e/known-bugs/**",
     "test:open": "cypress open"
   },
   "devDependencies": {
