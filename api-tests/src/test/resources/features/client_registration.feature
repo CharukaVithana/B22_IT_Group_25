@@ -9,26 +9,29 @@ Feature: Client registration
     Given a guest has valid registration details
     And the admin is logged in
 
-  @smoke @224049K-API-01
+  @smoke @TC-CRAUM-API-01
   Scenario: A new account is created as an active client
     When the guest registers
+    Then the response status code should be 201
+    And the response success flag should be "true"
+    And the response message should be "Registration successful. Please log in."
+    And the response should contain the client's details with role "CLIENT" and status "ACTIVE"
+    And the user list should show the client with role "CLIENT" and status "ACTIVE"
+
+  @TC-CRAUM-API-02
+  Scenario: A role sent in the request is ignored
+    When the guest registers with the extra role "ADMIN"
     Then the response status code should be 201
     And the response message should be "Registration successful. Please log in."
     And the response should contain the client's details with role "CLIENT" and status "ACTIVE"
     And the user list should show the client with role "CLIENT" and status "ACTIVE"
 
-  @224049K-API-02
-  Scenario: A role sent in the request is ignored
-    When the guest registers with the extra role "ADMIN"
-    Then the response status code should be 201
-    And the response should contain the client's details with role "CLIENT" and status "ACTIVE"
-    And the user list should show the client with role "CLIENT" and status "ACTIVE"
-
-  @224049K-API-03
+  @TC-CRAUM-API-03
   Scenario Outline: Registration is rejected when <field> is <problem>
     When the guest registers with these changes:
       | <field> | <value> |
     Then the response status code should be 400
+    And the response success flag should be "false"
     And the response message should be "Validation failed"
     And the only field error should be "<error>" for "<field>"
     But no account should be created for the guest
@@ -62,18 +65,21 @@ Feature: Client registration
       | missing an uppercase    | kasun@123             | Password must contain at least one uppercase letter, one lowercase letter and one number |
       | missing a number        | Kasun@abc             | Password must contain at least one uppercase letter, one lowercase letter and one number |
 
-  @224049K-API-04
+  @TC-CRAUM-API-04
   Scenario: The email format is checked before the username is checked for duplicates
     When the guest registers with these changes:
       | username | ADMIN             |
       | email    | kamal.example.com |
     Then the response status code should be 400
+    And the response success flag should be "false"
+    And the response message should be "Validation failed"
     And the only field error should be "Please enter a valid email address" for "email"
 
-  @224049K-API-05
+  @TC-CRAUM-API-05
   Scenario: The admin username cannot be used in any letter case
     When the guest registers with these changes:
       | username | ADMIN |
     Then the response status code should be 409
+    And the response success flag should be "false"
     And the only field error should be "Username is already taken" for "username"
     But no account should be created for the guest
