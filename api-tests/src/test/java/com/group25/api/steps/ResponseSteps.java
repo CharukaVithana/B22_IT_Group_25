@@ -23,6 +23,11 @@ public class ResponseSteps {
                 "Unexpected HTTP status code. Response: " + SafeResponse.text(context.response));
     }
 
+    @Then("the response success flag should be {string}")
+    public void verifySuccessFlag(String expected) {
+        assertEquals(expected, context.response.jsonPath().getString("success"), "Unexpected \"success\" value");
+    }
+
     @Then("the response message should be {string}")
     public void verifyMessage(String expectedMessage) {
         assertEquals(expectedMessage, context.response.jsonPath().getString("message"));

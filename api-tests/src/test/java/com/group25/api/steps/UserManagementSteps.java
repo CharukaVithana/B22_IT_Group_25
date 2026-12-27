@@ -76,6 +76,11 @@ public class UserManagementSteps {
                 () -> assertEquals(status, list.getString("data.content[0].status")));
     }
 
+    @Then("the response should contain the client's id")
+    public void verifyClientId() {
+        assertEquals(clientId(), context.response.jsonPath().getInt("data.id"));
+    }
+
     @Then("no account should be created for the guest")
     public void verifyNoAccountCreated() {
         // The username and the email share the same unique text, so one of them still matches if a field was changed.
