@@ -109,7 +109,7 @@ gcloud compute ssh jenkins-ci-vm --zone=us-west4-b --tunnel-through-iap \
 Complete the setup wizard and create your admin user. Because `/var/lib/jenkins` lives on `jenkins-data-disk`, your login, plugins, and jobs persist across every stop/start and Spot/On-Demand swap.
 
 ### Optional: Authenticated Idle Watchdog
-Once Jenkins is set up, you can create a read-only Jenkins API token and save it on the VM so the idle watchdog checks `busyExecutors` directly (in addition to its Docker build-container and HTTP checks):
+Once Jenkins is set up, you can create a read-only Jenkins API token and save it on the VM so the idle watchdog checks both busy executors and queued builds:
 ```bash
 gcloud compute ssh jenkins-ci-vm --zone=us-west4-b --tunnel-through-iap --command='
   sudo tee /etc/jenkins-watchdog.env >/dev/null <<EOF
@@ -129,4 +129,6 @@ Go to **GitHub → Actions → Jenkins VM Control (Start / Stop / Status)**:
 - **`emergency_override = true`:** Overrides the Price Guard cap (logs the cost warning + your `override_reason`).
 - **`on_demand_fallback = true`:** If Spot capacity is exhausted (`ZONE_RESOURCE_POOL_EXHAUSTED`), switches only the VM to On-Demand (`use_spot = false`) while keeping `jenkins-data-disk` intact.
 - **`stop` / `status`:** Manually stops the VM or prints its current status and URL.
-- **Auto-shutdown:** A systemd timer on the VM automatically shuts it down (`$0/hr` compute) after **20 minutes** of inactivity.
+- **Auto-shutdown:** The VM stops on the first watchdog check after **20 minutes** of inactivity. Checks start 10 minutes after boot and repeat every minute. Logged-in terminals, other running containers, established connections on port 8080, busy executors and queued builds reset the idle window. Recent job changes count from their modification time. Token usage and background log messages do not count.
+- **Troubleshooting:** With credentials configured, a failed executor or queue check keeps the VM awake. Inspect `sudo journalctl -u jenkins-idle-watchdog.service -n 30` for the reason or elapsed idle time. An interactive SSH session itself counts as activity.
+- **Local regression test:** Run `bash infra/scripts/test_jenkins_watchdog.sh` from the repository root with Terraform, Bash, jq and GNU utilities. The test substitutes a harmless marker for shutdown.

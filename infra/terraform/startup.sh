@@ -95,72 +95,76 @@ if [ -n "${jenkins_watchdog_user}" ] && [ -n "$WATCHDOG_TOKEN_SECRET_ID" ]; then
     echo "[startup] WARNING: Failed to fetch Jenkins watchdog token from Secret Manager; continuing startup."
   fi
 fi
-cat <<EOF > /usr/local/bin/jenkins-idle-watchdog.sh
+cat <<'EOF' > /usr/local/bin/jenkins-idle-watchdog.sh
 #!/usr/bin/env bash
 set -euo pipefail
 
-IDLE_LIMIT_MIN=$IDLE_LIMIT_MINUTES
-STATE_FILE="/var/run/jenkins_idle_minutes"
-CHECK_INTERVAL_MIN=5
+IDLE_LIMIT_MIN=${idle_shutdown_minutes}
+LAST_ACTIVE=/run/jenkins-last-active
 
-# Optional auth file (chmod 600) with JENKINS_USER and JENKINS_TOKEN
+keep_awake() {
+  touch "$LAST_ACTIVE"
+  echo "Keeping Jenkins awake: $1"
+  exit 0
+}
+
+sessions=$(who)
+if [ -n "$sessions" ]; then
+  keep_awake "logged-in terminal"
+fi
+
+containers=$(docker ps --format '{{.Names}}')
+if grep -qvE '^(jenkins)?$' <<< "$containers"; then
+  keep_awake "non-Jenkins container running"
+fi
+
+connections=$(ss -Htn state established '( sport = :8080 )')
+if [ -n "$connections" ]; then
+  keep_awake "active HTTP connection"
+fi
+
+# An authenticated poll writes users/.../apiTokenStats.xml. Neither user
+# metadata nor background container logs are evidence of a running job.
+auth=()
 if [ -f /etc/jenkins-watchdog.env ]; then
-  # shellcheck disable=SC1091
   source /etc/jenkins-watchdog.env
+  auth=(-u "$JENKINS_USER:$JENKINS_TOKEN")
 fi
 
-# 1. Check active SSH sessions
-if who | grep -q .; then
-  echo 0 > "\$STATE_FILE"
-  exit 0
-fi
+jenkins_api() {
+  curl -gfsS --max-time 5 "$${auth[@]}" "http://127.0.0.1:8080/$1"
+}
 
-# 2. Check active Jenkins builds (authenticated if token is configured)
-CURL_AUTH=()
-if [ -n "\$${JENKINS_USER:-}" ] && [ -n "\$${JENKINS_TOKEN:-}" ]; then
-  CURL_AUTH=(-u "\$JENKINS_USER:\$JENKINS_TOKEN")
-fi
-HTTP_CODE=\$(curl -s -o /tmp/jenkins_executors.json -w "%%{http_code}" --max-time 3 "\$${CURL_AUTH[@]}" "http://127.0.0.1:8080/computer/api/json?tree=busyExecutors" || echo 000)
-if [ "\$HTTP_CODE" = "200" ]; then
-  BUSY=\$(jq -r '.busyExecutors // 0' /tmp/jenkins_executors.json 2>/dev/null || echo 0)
-  if [ "\$BUSY" -gt 0 ]; then
-    echo 0 > "\$STATE_FILE"
-    exit 0
+if busy=$(jenkins_api 'computer/api/json?tree=busyExecutors' | jq -e '.busyExecutors | numbers'); then
+  if (( busy > 0 )); then
+    keep_awake "busy executor"
   fi
+elif (( $${#auth[@]} )); then
+  keep_awake "cannot verify executor status"
 fi
 
-# 3. Fallback: check if any non-jenkins build containers are running on Docker
-OTHER_CONTAINERS=\$(docker ps --format '{{.Names}}' | { grep -v '^jenkins$' || true; } | wc -l)
-if [ "\$OTHER_CONTAINERS" -gt 0 ]; then
-  echo 0 > "\$STATE_FILE"
-  exit 0
+if queued=$(jenkins_api 'queue/api/json?tree=items[id]' | jq -e '.items | arrays | length'); then
+  if (( queued > 0 )); then
+    keep_awake "queued build"
+  fi
+elif (( $${#auth[@]} )); then
+  keep_awake "cannot verify build queue"
 fi
 
-# 4. Check established TCP connections on port 8080
-ACTIVE_HTTP=\$(ss -Htn state established '( sport = :8080 )' | wc -l)
-if [ "\$ACTIVE_HTTP" -gt 0 ]; then
-  echo 0 > "\$STATE_FILE"
-  exit 0
+# Count from boot or the last actual activity, including short builds that
+# started and finished between polls. Never start a second 20-minute window.
+last=$(awk '$1 == "btime" {print $2}' /proc/stat)
+if [ -f "$LAST_ACTIVE" ]; then
+  last=$(stat -c %Y "$LAST_ACTIVE")
 fi
-
-# 5. Check recent Jenkins UI/job/build activity in the last 5 minutes
-if docker logs --since 5m jenkins 2>&1 | grep -q .; then
-  echo 0 > "\$STATE_FILE"
-  exit 0
+if [ -d /var/lib/jenkins/jobs ]; then
+  last=$(find /var/lib/jenkins/jobs -newermt "@$last" -printf '%T@\n' |
+    awk -v latest="$last" '$1 > latest {latest = int($1)} END {print latest}')
 fi
-if [ -n "\$(find /var/lib/jenkins/jobs /var/lib/jenkins/users -maxdepth 4 -mmin -\$IDLE_LIMIT_MIN 2>/dev/null | head -n 1)" ]; then
-  echo 0 > "\$STATE_FILE"
-  exit 0
-fi
-
-# Increment idle counter
-IDLE_MIN=\$(cat "\$STATE_FILE" 2>/dev/null || echo 0)
-IDLE_MIN=\$((IDLE_MIN + CHECK_INTERVAL_MIN))
-echo "\$IDLE_MIN" > "\$STATE_FILE"
-
-if [ "\$IDLE_MIN" -ge "\$IDLE_LIMIT_MIN" ]; then
-  logger -t jenkins-watchdog "Jenkins idle for \$IDLE_MIN min (>= \$IDLE_LIMIT_MIN min). Shutting down VM."
-  rm -f "\$STATE_FILE"
+idle_seconds=$(( $(date +%s) - last ))
+echo "Jenkins idle for $idle_seconds seconds (limit $IDLE_LIMIT_MIN minutes)"
+if (( idle_seconds >= IDLE_LIMIT_MIN * 60 )); then
+  logger -t jenkins-watchdog "Jenkins idle for $idle_seconds seconds. Shutting down VM."
   /sbin/shutdown -h now
 fi
 EOF
@@ -177,11 +181,12 @@ EOF
 
 cat <<'EOF' > /etc/systemd/system/jenkins-idle-watchdog.timer
 [Unit]
-Description=Run Jenkins idle watchdog every 5 minutes
+Description=Run Jenkins idle watchdog every minute
 
 [Timer]
 OnBootSec=10min
-OnUnitActiveSec=5min
+OnUnitActiveSec=1min
+AccuracySec=1s
 Unit=jenkins-idle-watchdog.service
 
 [Install]
