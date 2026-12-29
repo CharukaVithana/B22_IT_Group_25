@@ -23,3 +23,16 @@ Set the URL to the origin serving your local JAR. Use `npm test` for both suites
 | `src/test/fixtures/` | Reusable test data |
 
 Place each feature beside a TypeScript step file with the same basename, for example `src/test/api/categories/category-management.feature` and `src/test/api/categories/category-management.ts`. The Cucumber preprocessor discovers the matching steps for that feature automatically. Import Given, When and Then from `@badeball/cypress-cucumber-preprocessor`. Tag each scenario with its workbook ID, use clients or Page Objects for interactions, and keep scenario assertions in the steps. Each module owner can add their directory when their first feature is ready.
+
+## Member 1 category tests
+
+The two category features map to the 15 API and 15 UI cases in the Task 3 workbook for 224027R. Run them against the JAR with a dedicated database starting with zero categories and active seeded Admin and Client accounts. The pagination cases require exact database totals and several cases use the same workbook names. Run the two suites sequentially on that database. Each scenario removes its own created records by ID.
+
+From this directory, run just Member 1's cases with:
+
+```powershell
+npx cypress run --spec "src/test/api/categories/category-management.feature"
+npx cypress run --spec "src/test/ui/categories/category-management.feature"
+```
+
+If using different test accounts, set `CYPRESS_ADMIN_USERNAME`, `CYPRESS_ADMIN_PASSWORD`, `CYPRESS_CLIENT_USERNAME` and `CYPRESS_CLIENT_PASSWORD` in your local environment.
