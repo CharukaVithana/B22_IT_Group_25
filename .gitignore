@@ -19,10 +19,10 @@ gcp-key*.json
 __pycache__/
 *.pyc
 
-# Maven / Java API tests
-api-tests/target/
-
-# Cypress / Node UI tests
-ui-tests/node_modules/
-ui-tests/cypress/screenshots/
-ui-tests/cypress/videos/
+# Cypress automation
+automation/node_modules/
+automation/cypress/screenshots/
+automation/cypress/videos/
+automation/cypress/downloads/
+automation/cypress.env.json
+automation/*.tsbuildinfo

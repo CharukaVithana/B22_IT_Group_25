@@ -1,0 +1,20 @@
+{
+  "name": "group25-automation",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "cypress run",
+    "test:api": "cypress run --spec \"src/test/api/**/*.feature\"",
+    "test:ui": "cypress run --spec \"src/test/ui/**/*.feature\"",
+    "open": "cypress open",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@badeball/cypress-cucumber-preprocessor": "21.0.3",
+    "@bahmutov/cypress-esbuild-preprocessor": "2.2.2",
+    "@types/node": "26.6.12",
+    "cypress": "13.17.0",
+    "esbuild": "0.23.1",
+    "typescript": "5.9.3"
+  }
+}

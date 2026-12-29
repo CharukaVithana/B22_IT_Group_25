@@ -1,27 +1,8 @@
 // Group 25 - reusable setup through the API, so UI tests only click through what they check.
 
-const createdAccounts = [];
+import { send } from '../api/setup-request';
 
-/**
- * Sends a setup request and returns the "data" part of the response. A failed cy.request prints the request
- * headers and body, so failures are reported here without the token or password.
- */
-const send = ({ method = 'GET', url, body, token, headers = {} }) =>
-  cy
-    .request({
-      method,
-      url,
-      body,
-      headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
-      failOnStatusCode: false,
-      log: false,
-    })
-    .then(({ status, body: response }) => {
-      if (status < 200 || status > 299) {
-        throw new Error(`${method} ${url} failed with HTTP ${status}: ${response?.message}`);
-      }
-      return cy.wrap(response.data ?? null, { log: false });
-    });
+const createdAccounts = [];
 
 const clientLogin = ({ username, password }) =>
   send({ method: 'POST', url: '/api/client/public/auth/login', body: { username, password } });
@@ -30,7 +11,7 @@ const adminLogin = () =>
   cy
     .fixture('admin')
     .then(({ username, password }) =>
-      send({ method: 'POST', url: '/api/admin/auth/login', body: { username, password } }),
+      send({ method: 'POST', url: '/api/admin/auth/login', body: { username: Cypress.env('ADMIN_USERNAME') ?? username, password: Cypress.env('ADMIN_PASSWORD') ?? password } }),
     );
 
 /**

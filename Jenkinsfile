@@ -36,35 +36,28 @@ pipeline {
             }
         }
 
-        stage('API Tests (Cucumber + RestAssured)') {
-            steps {
-                sh '''
-                    mkdir -p /var/jenkins_home/.m2/repository
-                    docker run --rm \
-                        -u "$(id -u):$(id -g)" \
-                        -e HOME=/tmp \
-                        -e MAVEN_CONFIG=/tmp/.m2 \
-                        --network "${COMPOSE_NETWORK}" \
-                        -v "${HOST_WORKSPACE}/api-tests:/workspace" \
-                        -v /var/lib/jenkins/.m2/repository:/tmp/.m2/repository \
-                        -w /workspace \
-                        maven:3.9-eclipse-temurin-21 \
-                        mvn -B test -Dmaven.repo.local=/tmp/.m2/repository -Dapp.base.url="${APP_URL}"
-                '''
-            }
-        }
-
-        stage('UI Tests (Cypress)') {
+        stage('Automation (Cypress + Cucumber)') {
             steps {
                 sh '''
                     docker run --rm \
                         -u "$(id -u):$(id -g)" \
                         -e HOME=/tmp \
+                        -e CYPRESS_INSTALL_BINARY=0 \
                         -e CYPRESS_BASE_URL="${APP_URL}" \
                         --network "${COMPOSE_NETWORK}" \
-                        -v "${HOST_WORKSPACE}/ui-tests:/e2e" \
+                        -v "${HOST_WORKSPACE}/automation:/e2e" \
                         -w /e2e \
-                        cypress/included:13.15.0
+                        --entrypoint sh cypress/included:13.17.0 -ec '
+                            npm ci --no-audit --no-fund
+                            npm run typecheck
+                            for suite in api ui; do
+                                if find "src/test/$suite" -name "*.feature" | grep -q .; then
+                                    npm run "test:$suite"
+                                else
+                                    echo "Skipping $suite suite (no feature files yet)"
+                                fi
+                            done
+                        '
                 '''
             }
         }
@@ -72,7 +65,7 @@ pipeline {
 
     post {
         always {
-            archiveArtifacts artifacts: 'api-tests/target/cucumber-reports/**, ui-tests/cypress/screenshots/**',
+            archiveArtifacts artifacts: 'automation/cypress/screenshots/**',
                              allowEmptyArchive: true
             sh 'docker compose -f docker-compose.test.yml down -v || true'
         }
