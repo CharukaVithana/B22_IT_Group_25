@@ -36,3 +36,15 @@ npx cypress run --spec "src/test/ui/categories/category-management.feature"
 ```
 
 If using different test accounts, set `CYPRESS_ADMIN_USERNAME`, `CYPRESS_ADMIN_PASSWORD`, `CYPRESS_CLIENT_USERNAME` and `CYPRESS_CLIENT_PASSWORD` in your local environment.
+
+## Member 5 plant catalog UI tests
+
+The plant catalog UI feature maps to the 15 UI cases for 224204H. It expects the test database to contain the 16 catalog plants from the test data. It does not create or change plant records. Run it against a different database from the category feature, which requires zero categories.
+
+Run the feature from this directory with:
+
+```powershell
+npx cypress run --spec "src/test/ui/plants/plant-catalog.feature"
+```
+
+TC-CCD-UI-008 currently detects BUG_018: Basil Pot is shown as in stock even though its API stock status is out of stock. The case should pass after the application bug is fixed.
