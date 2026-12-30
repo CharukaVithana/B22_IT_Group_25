@@ -11,7 +11,7 @@ export default defineConfig({
   e2e: {
     baseUrl: process.env.CYPRESS_BASE_URL || "http://localhost:8080",
     specPattern: "src/test/{api,ui}/**/*.feature",
-    supportFile: "src/main/support/e2e.js",
+    supportFile: "src/main/support/e2e.ts",
     async setupNodeEvents(on, config) {
       await addCucumberPreprocessorPlugin(on, config);
       on("file:preprocessor", createBundler({ plugins: [createEsbuildPlugin(config)] }));

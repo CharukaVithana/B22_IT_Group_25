@@ -1,6 +1,7 @@
 import {Before, Given, When, Then} from "@badeball/cypress-cucumber-preprocessor";
-import {categories, login} from "../../../main/api/categories.client";
-import {form, list, listPath} from "../../../main/ui/pages/categories.page";
+import {loginAndGetToken} from "../../../main/api/auth.client";
+import {categoryFormPage as form} from "../../../main/ui/pages/category-form.page";
+import {CATEGORY_LIST_PATH as listPath, categoryListPage as list} from "../../../main/ui/pages/category-list.page";
 import {CategoryWorld} from "../../support/categories";
 
 let world: CategoryWorld;
@@ -9,16 +10,14 @@ Before(() => { world = new CategoryWorld(); });
 afterEach(() => { world?.clean(); });
 
 Given("an admin is using the isolated category test database", () => {
-  login("Admin").then(token => { world.token = token; });
+  loginAndGetToken("Admin").then(token => { world.token = token; });
   cy.then(() => world.call("GET")).then(({status, body}) => {
     expect(status, "Read category count before creating fixtures").to.equal(200);
     expect(body.data.totalElements, "Run this suite on a dedicated database with zero categories before each scenario").to.equal(0);
   });
-  cy.loginToAdminApp();
+  list.loginAsAdmin();
   // Capture generated IDs even if an assertion after Save fails.
-  cy.intercept("POST", categories, req => {
-    req.on("response", res => world.track(res.statusCode, res.body?.data));
-  });
+  list.trackCreatedIds((statusCode, data) => world.track(statusCode, data));
 });
 Given(/^the fixture is (.+)$/, (entries: string) => {
   entries.split(", ").forEach(entry => {
@@ -54,13 +53,13 @@ function sorted(key: string, direction: "ascending" | "descending") {
 }
 function formHeading(title: string) {
   form.title().should("have.text", title);
-  cy.title().should("equal", title + " | QA Training App Admin");
+  list.title().should("equal", title + " | QA Training App Admin");
   form.breadcrumb().should("have.text", "Categories").and("have.attr", "href", listPath);
 }
 function mainSelected() {
   form.parent().find("option:selected").should("have.text", "None (main category)");
 }
-function onList() { cy.location("pathname").should("equal", listPath); }
+function onList() { list.pathname().should("equal", listPath); }
 function numberedRows(expected: string[]) {
   names(expected);
   list.rows().should(rows => {
@@ -75,7 +74,7 @@ When("I open the category list", () => list.visit());
 When("I go to the next page", () => list.pages().contains("button", "Next").click());
 When("I go to the previous page", () => list.pages().contains("button", "Previous").click());
 Then("the desktop layout and first ten rows match the workbook", () => {
-  cy.title().should("equal", "Categories | QA Training App Admin");
+  list.title().should("equal", "Categories | QA Training App Admin");
   list.logo().should("be.visible");
   list.brand().should("contain.text", "QA Training App · Admin");
   list.username().should("be.visible").and("have.text", Cypress.env("ADMIN_USERNAME") ?? "admin");
@@ -101,13 +100,13 @@ Then("the layout adapts at 991 and 575 pixels", () => {
       if (panel[0].scrollWidth > panel[0].clientWidth) expect(panel.css("overflow-x")).to.be.oneOf(["auto", "scroll"]);
     });
   }
-  cy.viewport(991, 800);
+  list.setViewport(991, 800);
   list.nav().should("not.be.visible");
   list.menu().click();
   list.activeNav().should("be.visible");
   list.closeMenu().click();
   responsiveTable();
-  cy.viewport(575, 800);
+  list.setViewport(575, 800);
   list.username().should("not.be.visible");
   list.logout().find("span").should("not.be.visible");
   list.logout().find("i").should("be.visible");
@@ -121,19 +120,19 @@ When(/^I search for "([^"]+)" using (the button|Enter)$/, (text: string, mode: s
 });
 function verifySearch(text: string, expected: string[]) {
   list.search().should("have.value", text);
-  cy.location("search").should(query => expect(new URLSearchParams(query).get("search")).to.equal(text));
+  list.searchQuery().should(query => expect(new URLSearchParams(query).get("search")).to.equal(text));
   names(expected);
 }
 Then("the search for {string} shows {string}", (text: string, expected: string) => verifySearch(text, expected.split(", ")));
 Then("refresh, Back and a bookmarked URL restore the search", () => {
-  cy.url().then(bookmark => {
-    cy.reload();
+  list.currentUrl().then(bookmark => {
+    list.reload();
     verifySearch("dOo", ["Indoor","Outdoor"]);
     list.add();
     form.name().should("be.visible");
-    cy.go("back");
+    list.goBack();
     verifySearch("dOo", ["Indoor","Outdoor"]);
-    cy.visit(bookmark);
+    list.visitUrl(bookmark);
     verifySearch("dOo", ["Indoor","Outdoor"]);
   });
 });
@@ -155,7 +154,7 @@ Then("all rows and default controls are restored", () => {
   list.search().should("have.value","");
   list.filter().find("option:selected").should("have.text","All");
   sorted("id","ascending");
-  cy.location("search").should(query => {
+  list.searchQuery().should(query => {
     const params = new URLSearchParams(query);
     expect(params.get("search") || "").to.equal("");
     expect(params.get("parentId") || "").to.equal("");
@@ -170,7 +169,7 @@ When("I sort by Parent", () => list.header("parent").find("button").click());
 Then("main categories precede Indoor and Outdoor children", () => {
   sorted("parent","ascending");
   names(["Indoor","Outdoor","Ferns","Roses"]);
-  cy.location("search").should("include","sortBy=parent");
+  list.searchQuery().should("include","sortBy=parent");
 });
 Then("children precede main categories and refresh retains the sort", () => {
   function verify() {
@@ -184,7 +183,7 @@ Then("children precede main categories and refresh retains the sort", () => {
   verify();
   list.rows().then(rows => {
     const order = Array.from(rows, row => row.cells[1].textContent!);
-    cy.reload();
+    list.reload();
     verify();
     names(order);
   });
@@ -209,14 +208,7 @@ When("I select parent {string}", (name: string) => {
   form.parent().find("option:selected").should("have.text",name);
 });
 When("I save the form", () => form.save().click());
-When("I save while observing the pending request", () => {
-  let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  cy.intercept({method:"POST", pathname:categories, times:1}, () => gate).as("pendingSave");
-  form.save().click();
-  form.save().should("be.disabled").then(() => release());
-  cy.wait("@pendingSave");
-});
+When("I save while observing the pending request", () => form.saveWhilePending());
 Then("the category is created", () => {
   onList();
   list.alert().should("contain.text","Category created successfully");
@@ -236,7 +228,7 @@ Then("the list shows {string} under {string}", (name: string, parent: string) =>
   });
 });
 Then("the name error is {string}", (message: string) => {
-  cy.location("pathname").should("equal",listPath + "/add");
+  list.pathname().should("equal",listPath + "/add");
   form.error().should("be.visible").and("have.text",message);
   form.name().then(input => form.error().should(error => {
     expect(error[0].getBoundingClientRect().top).to.be.at.least(input[0].getBoundingClientRect().bottom - 1);

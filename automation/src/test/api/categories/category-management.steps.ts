@@ -1,5 +1,6 @@
 import {Before, Given, When, Then} from "@badeball/cypress-cucumber-preprocessor";
-import {Category, login, request} from "../../../main/api/categories.client";
+import {loginAndGetToken} from "../../../main/api/auth.client";
+import {Category, request} from "../../../main/api/categories.client";
 import {CategoryWorld} from "../../support/categories";
 
 let world: CategoryWorld;
@@ -8,7 +9,7 @@ Before(() => { world = new CategoryWorld(); });
 afterEach(() => { world?.clean(); });
 
 Given(/^the category API role is (Admin|Client|Guest)$/, (role: "Admin" | "Client" | "Guest") => {
-  if (role !== "Guest") login(role).then(token => { world.token = token; });
+  if (role !== "Guest") loginAndGetToken(role).then(token => { world.token = token; });
 });
 Given(/^the category fixtures are (.+)$/, (entries: string) => {
   entries.split(", ").forEach(entry => {

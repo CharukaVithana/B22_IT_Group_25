@@ -16,5 +16,12 @@
     "cypress": "13.17.0",
     "esbuild": "0.23.1",
     "typescript": "5.9.3"
+  },
+  "cypress-cucumber-preprocessor": {
+    "stepDefinitions": [
+      "[filepath].steps.ts",
+      "[filepath].ts",
+      "src/test/support/**/*.ts"
+    ]
   }
 }
