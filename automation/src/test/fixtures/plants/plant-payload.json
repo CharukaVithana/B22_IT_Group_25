@@ -1,0 +1,6 @@
+{
+  "name": "{{name}}",
+  "categoryId": "{{categoryId}}",
+  "price": "{{price}}",
+  "quantity": "{{quantity}}"
+}
