@@ -1,0 +1,64 @@
+export interface PurchaseRowData {
+  plantName: string;
+  quantity: string;
+  unitPrice: string;
+  totalPrice: string;
+  purchaseDate: string;
+}
+
+export class MyPurchasesPage {
+  private readonly path = "/client/purchases";
+  private readonly tableBody = "#purchases-body";
+  private readonly pageAlert = '[data-testid="page-alert"]';
+  private readonly listSummary = '[data-testid="list-summary"]';
+  private readonly pagination = '[data-testid="pagination"]';
+  private readonly quantityHeader = 'th[data-sort="quantity"]';
+
+  visit(): void {
+    cy.visit(this.path);
+    this.waitForLoaded();
+  }
+
+  waitForLoaded(): void {
+    cy.location("pathname").should("equal", this.path);
+    cy.get(this.tableBody).should("be.visible");
+    cy.get(this.tableBody).should("not.contain.text", "Loading…");
+  }
+
+  readBodyText(): Cypress.Chainable<string> {
+    return cy.get(this.tableBody).should("be.visible").then(($el) => $el.text().trim());
+  }
+
+  readPageAlert(): Cypress.Chainable<string> {
+    return cy.get(this.pageAlert).then(($el) => $el.text().trim());
+  }
+
+  readSummary(): Cypress.Chainable<string> {
+    return cy.get(this.listSummary).then(($el) => $el.text().trim());
+  }
+
+  readRows(): Cypress.Chainable<PurchaseRowData[]> {
+    return cy.get(`${this.tableBody} tr`).then(($rows) =>
+      Array.from($rows, (tr) => {
+        const cells = Array.from(tr.querySelectorAll("td"), (td) => td.textContent?.trim() ?? "");
+        return {
+          plantName: cells[0] ?? "",
+          quantity: cells[1] ?? "",
+          unitPrice: cells[2] ?? "",
+          totalPrice: cells[3] ?? "",
+          purchaseDate: cells[4] ?? "",
+        };
+      }),
+    );
+  }
+
+  clickQuantitySort(): void {
+    cy.get(this.quantityHeader).should("be.visible").click();
+    this.waitForLoaded();
+  }
+
+  clickNextPage(): void {
+    cy.get(this.pagination).contains("button", "Next").should("be.visible").click();
+    this.waitForLoaded();
+  }
+}
