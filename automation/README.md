@@ -8,9 +8,13 @@ npm run typecheck
 $env:CYPRESS_BASE_URL = "http://localhost:8080"
 npm run test:api
 npm run test:ui
+npm run test:regression
+npm run test:known-bugs
 ```
 
 Set the URL to the origin serving your local JAR. Use `npm test` for both suites or `npm run open` for the interactive runner. A local suite command needs at least one feature. Jenkins explicitly skips empty suites during migration.
+
+The regression command excludes `@known-bug` scenarios; the known-bug command runs only those scenarios. The tag must be paired with the recorded bug ID.
 
 | Directory                | Contents                                                 |
 | ------------------------ | -------------------------------------------------------- |
@@ -33,3 +37,9 @@ See the [Akith's README](README-akith.md) for the database setup and commands to
 See [Charuka's README](README-charuka.md) for the catalog fixture, workbook references, and commands to run Member 5's UI cases separately.
 
 TC-CCD-UI-008 currently detects BUG_018: Basil Pot is shown as in stock even though its API stock status is out of stock. The case should pass after the application bug is fixed.
+
+## Client registration and account management
+
+The client account scenarios are in `src/test/api/clients/client-management.feature` and `src/test/ui/clients/client-management.feature`. They cover the assigned `TC-CRAUM-API-01` through `TC-CRAUM-API-15` and `TC-CRAUM-UI-01` through `TC-CRAUM-UI-15` cases.
+
+Supplementary scenarios without an ID in the reviewed case sheet remain executable but are not counted as assigned case coverage. Reported defects retain their `@known-bug` and bug-ID tags. The shared cleanup removes test purchases, plants and categories in dependency order, then deactivates created accounts.

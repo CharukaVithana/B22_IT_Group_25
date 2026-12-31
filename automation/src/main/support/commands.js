@@ -3,6 +3,9 @@
 import { send } from '../api/setup-request';
 
 const createdAccounts = [];
+const createdSales = [];
+const createdPlants = [];
+const createdCategories = [];
 
 const clientLogin = ({ username, password }) =>
   send({ method: 'POST', url: '/api/client/public/auth/login', body: { username, password } });
@@ -12,7 +15,15 @@ const adminLogin = () =>
     .fixture('admin')
     .then(({ username, password }) =>
       send({ method: 'POST', url: '/api/admin/auth/login', body: { username: Cypress.env('ADMIN_USERNAME') ?? username, password: Cypress.env('ADMIN_PASSWORD') ?? password } }),
-    );
+    )
+    .then((session) => {
+      if (!session || typeof session.token !== 'string' || !session.user || typeof session.user.id !== 'number') {
+        throw new Error('Admin setup login returned an invalid session');
+      }
+      return cy.wrap(session, { log: false });
+    });
+
+Cypress.Commands.add('adminApiSession', () => adminLogin());
 
 /**
  * Stores a login for the next cy.visit(). Cypress runs the spec on the baseUrl origin, so the spec and the app
@@ -82,7 +93,20 @@ Cypress.Commands.add('buyPlantAs', (client, { plantName, unitPrice, stock, quant
   return adminLogin().then(({ token }) => {
     const create = (url, body) => send({ method: 'POST', url, body, token });
     return create('/api/admin/categories', { name: `Main${suffix}` })
-      .then((main) => create('/api/admin/categories', { name: `Sub${suffix}`, parentId: main.id }))
+      .then((main) => {
+        if (!main || typeof main.id !== 'number') {
+          throw new Error('Creating the purchase test category returned no ID');
+        }
+        createdCategories.push(main.id);
+        return create('/api/admin/categories', { name: `Sub${suffix}`, parentId: main.id });
+      })
+      .then((sub) => {
+        if (!sub || typeof sub.id !== 'number') {
+          throw new Error('Creating the purchase test sub-category returned no ID');
+        }
+        createdCategories.push(sub.id);
+        return sub;
+      })
       .then((sub) =>
         create('/api/admin/plants', {
           name: `${plantName} ${suffix}`,
@@ -91,17 +115,76 @@ Cypress.Commands.add('buyPlantAs', (client, { plantName, unitPrice, stock, quant
           quantity: stock,
         }),
       )
-      .then((plant) =>
-        clientLogin(client).then((login) =>
+      .then((plant) => {
+        if (!plant || typeof plant.id !== 'number') {
+          throw new Error('Creating the purchase test plant returned no ID');
+        }
+        createdPlants.push(plant.id);
+        return clientLogin(client).then((login) =>
           send({
             method: 'POST',
             url: '/api/client/purchases',
             body: { plantId: plant.id, quantity },
             token: login.token,
+          }).then((purchaseResult) => {
+            if (!purchaseResult || typeof purchaseResult.id !== 'number') {
+              throw new Error('Creating the purchase test sale returned no ID');
+            }
+            createdSales.push(purchaseResult.id);
+            return purchaseResult;
           }),
-        ),
-      );
+        );
+      });
   });
+});
+
+/** Deletes test sales before their plants and categories, including after a failed scenario. */
+Cypress.Commands.add('cleanupCreatedFixtures', () => {
+  const sales = createdSales.slice().reverse();
+  const plants = createdPlants.slice().reverse();
+  const categories = createdCategories.slice().reverse();
+  if (sales.length + plants.length + categories.length === 0) {
+    return;
+  }
+
+  const failures = [];
+  const remove = (token, url) =>
+    cy
+      .request({
+        method: 'DELETE',
+        url,
+        headers: { Authorization: `Bearer ${token}` },
+        failOnStatusCode: false,
+        log: false,
+      })
+      .then(({ status, body }) => {
+        if (status !== 200 && status !== 404) {
+          failures.push(`DELETE ${url} failed with HTTP ${status}: ${body?.message}`);
+        }
+      });
+
+  return adminLogin()
+    .then(({ token }) => {
+      let chain = cy.wrap(null, { log: false });
+      sales.forEach((id) => {
+        chain = chain.then(() => remove(token, `/api/admin/sales/${id}`));
+      });
+      plants.forEach((id) => {
+        chain = chain.then(() => remove(token, `/api/admin/plants/${id}`));
+      });
+      categories.forEach((id) => {
+        chain = chain.then(() => remove(token, `/api/admin/categories/${id}`));
+      });
+      return chain;
+    })
+    .then(() => {
+      if (failures.length > 0) {
+        throw new Error(`Test fixture cleanup failed: ${failures.join('; ')}`);
+      }
+      createdSales.length = 0;
+      createdPlants.length = 0;
+      createdCategories.length = 0;
+    });
 });
 
 /** The app cannot delete users, so the accounts a test created are deactivated. */
