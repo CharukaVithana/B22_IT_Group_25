@@ -26,16 +26,7 @@ Place each feature beside a TypeScript step file with the same basename, for exa
 
 ## Member 1 category tests
 
-The two category features map to the 15 API and 15 UI cases in the Task 3 workbook for 224027R. Run them against the JAR with a dedicated database starting with zero categories and active seeded Admin and Client accounts. The pagination cases require exact database totals and several cases use the same workbook names. Run the two suites sequentially on that database. Each scenario removes its own created records by ID.
-
-From this directory, run just Member 1's cases with:
-
-```powershell
-npx cypress run --spec "src/test/api/categories/category-management.feature"
-npx cypress run --spec "src/test/ui/categories/category-management.feature"
-```
-
-If using different test accounts, set `CYPRESS_ADMIN_USERNAME`, `CYPRESS_ADMIN_PASSWORD`, `CYPRESS_CLIENT_USERNAME` and `CYPRESS_CLIENT_PASSWORD` in your local environment.
+See the [Member 1 README](README-member1.md) for the database setup and commands to run the Category Management API and UI suites separately.
 
 ## Member 5 plant catalog UI tests
 

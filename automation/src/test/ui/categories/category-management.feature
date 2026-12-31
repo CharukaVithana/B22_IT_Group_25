@@ -14,6 +14,8 @@ Feature: Admin category management via UI
     When I go to the previous page
     Then the desktop layout and first ten rows match the workbook
     And the layout adapts at 991 and 575 pixels
+    And at 360 pixels I can scroll to the Actions buttons and edit Cat01
+    And the category list shows the required Admin branding
 
   @TC-CAT-UI-002
   Scenario: Search with the button and Enter and restore a searched URL
@@ -48,8 +50,10 @@ Feature: Admin category management via UI
 
   @TC-CAT-UI-005
   Scenario: Display an empty search result
+    Given the fixture is Indoor
     When I open the category list
-    And I search for "zzznomatch" using the button
+    Then Indoor is visible in the unfiltered list
+    When I search for "zzznomatch" using the button
     Then the empty state has no records or summary
 
   @TC-CAT-UI-006

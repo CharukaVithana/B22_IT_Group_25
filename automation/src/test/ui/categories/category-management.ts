@@ -10,10 +10,7 @@ afterEach(() => { world?.clean(); });
 
 Given("an admin is using the isolated category test database", () => {
   login("Admin").then(token => { world.token = token; });
-  cy.then(() => world.call("GET")).then(({status, body}) => {
-    expect(status, "Read category count before creating fixtures").to.equal(200);
-    expect(body.data.totalElements, "Run this suite on a dedicated database with zero categories before each scenario").to.equal(0);
-  });
+  cy.then(() => world.requireEmpty());
   cy.loginToAdminApp();
   // Capture generated IDs even if an assertion after Save fails.
   cy.intercept("POST", categories, req => {
@@ -77,7 +74,6 @@ When("I go to the previous page", () => list.pages().contains("button", "Previou
 Then("the desktop layout and first ten rows match the workbook", () => {
   cy.title().should("equal", "Categories | QA Training App Admin");
   list.logo().should("be.visible");
-  list.brand().should("contain.text", "QA Training App · Admin");
   list.username().should("be.visible").and("have.text", Cypress.env("ADMIN_USERNAME") ?? "admin");
   list.logout().should("be.visible");
   list.activeNav().should("have.text", "Categories");
@@ -95,23 +91,59 @@ Then("the last two rows are shown", () => {
   list.summary().should("have.text", "Showing 11–12 of 12 categories");
 });
 Then("the layout adapts at 991 and 575 pixels", () => {
-  function responsiveTable() {
+  function checkResponsiveTable() {
     list.headers().each(header => { expect(header.css("white-space")).to.equal("nowrap"); });
-    list.tableContainer().should(panel => {
-      if (panel[0].scrollWidth > panel[0].clientWidth) expect(panel.css("overflow-x")).to.be.oneOf(["auto", "scroll"]);
+    list.tableContainer().should(([panel]) => {
+      if (panel.scrollWidth > panel.clientWidth) {
+        expect(getComputedStyle(panel).overflowX).to.be.oneOf(["auto", "scroll"]);
+      }
     });
   }
   cy.viewport(991, 800);
   list.nav().should("not.be.visible");
   list.menu().click();
+  list.nav().should("have.class", "show");
   list.activeNav().should("be.visible");
   list.closeMenu().click();
-  responsiveTable();
+  list.nav().should("not.be.visible");
+  checkResponsiveTable();
   cy.viewport(575, 800);
   list.username().should("not.be.visible");
   list.logout().find("span").should("not.be.visible");
   list.logout().find("i").should("be.visible");
-  responsiveTable();
+  checkResponsiveTable();
+});
+Then("at 360 pixels I can scroll to the Actions buttons and edit Cat01", () => {
+  const id = world.id("Cat01");
+  cy.viewport(360, 800);
+  list.tableContainer().should(([panel]) => {
+    expect(panel.scrollWidth, "table content width").to.be.greaterThan(panel.clientWidth);
+    expect(panel.scrollLeft, "starting scroll position").to.equal(0);
+  });
+  list.tableContainer().scrollTo("right");
+  list.tableContainer().should(([panel]) => {
+    expect(panel.scrollLeft, "horizontal scroll position").to.be.greaterThan(0);
+  }).then(([panel]) => {
+    list.actions(id).should(buttons => {
+      expect(buttons).to.have.length(2);
+      const visibleLeft = panel.getBoundingClientRect().left;
+      const visibleRight = visibleLeft + panel.clientWidth;
+      for (const button of buttons) {
+        const {left, right} = button.getBoundingClientRect();
+        expect(left).to.be.at.least(visibleLeft - 1);
+        expect(right).to.be.at.most(visibleRight + 1);
+      }
+    });
+  });
+  list.edit(id);
+  cy.location("pathname").should("equal", listPath + "/edit/" + id);
+  form.name().should("have.value", "Cat01");
+  cy.viewport(1280, 800);
+  cy.go("back");
+  onList();
+});
+Then("the category list shows the required Admin branding", () => {
+  list.brand().should("contain.text", "QA Training App · Admin");
 });
 
 When(/^I search for "([^"]+)" using (the button|Enter)$/, (text: string, mode: string) => {
@@ -189,6 +221,10 @@ Then("children precede main categories and refresh retains the sort", () => {
     names(order);
   });
   list.headers().contains("Actions").find("button, a").should("not.exist");
+});
+Then("Indoor is visible in the unfiltered list", () => {
+  list.rows().should("be.visible");
+  names(["Indoor"]);
 });
 Then("the empty state has no records or summary", () => {
   list.search().should("have.value","zzznomatch");
@@ -289,7 +325,7 @@ Then("only Herbs is on the last page", () => {
   list.summary().should("have.text","Showing 11 of 11 categories");
 });
 When("I open the delete dialog for {string}", (name: string) => {
-  list.remove(world.id(name));
+  list.openDeleteDialog(world.id(name));
   list.prompt().should("be.visible").and("have.text",'Are you sure you want to delete the category "' + name + '"?');
   list.cancel().should("have.text","Cancel");
   list.confirm().should("have.text","Delete");

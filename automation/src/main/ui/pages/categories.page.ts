@@ -28,8 +28,16 @@ export const list = {
   pages: () => field("pagination"),
   header: (key: string) => cy.get('th[data-sort="' + key + '"]'),
   headers: () => cy.get("#categories-table th"),
+  actions: (id: number) => cy.get('tr[data-id="' + id + '"]').find(".btn-edit, .btn-delete"),
   edit: (id: number) => cy.get('tr[data-id="' + id + '"] .btn-edit').click(),
-  remove: (id: number) => cy.get('tr[data-id="' + id + '"] .btn-delete').click(),
+  openDeleteDialog: (id: number) => cy.document().then(doc => {
+    // Bootstrap ignores hide requests while the modal is opening.
+    const shown = new Cypress.Promise<void>(resolve => {
+      doc.addEventListener("shown.bs.modal", () => resolve(), {once: true});
+    });
+    cy.get('tr[data-id="' + id + '"] .btn-delete').click();
+    return cy.wrap(shown, {log: false});
+  }),
   dialog: () => field("confirm-dialog"),
   prompt: () => field("confirm-message"),
   cancel: () => field("confirm-cancel"),

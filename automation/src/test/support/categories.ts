@@ -18,6 +18,13 @@ export class CategoryWorld {
     return request(method, categories + suffix, this.token, body, qs);
   }
 
+  requireEmpty() {
+    return this.call("GET").then(({status, body}) => {
+      expect(status, "Read category count before creating fixtures").to.equal(200);
+      expect(body.data.totalElements, "Run this test on a dedicated database with zero categories").to.equal(0);
+    });
+  }
+
   track(status: number, data?: Category) {
     if (status === 201 && data?.id) this.owned.add(data.id);
   }
@@ -40,10 +47,18 @@ export class CategoryWorld {
   }
 
   clean() {
-    if (this.plant) request("DELETE", "/api/admin/plants/" + this.plant.id, this.token)
-      .its("status").should("be.oneOf", [200, 404]);
-    for (const id of [...this.owned].reverse()) {
-      this.call("DELETE", "/" + id).its("status").should("be.oneOf", [200, 404]);
+    const paths = [...this.owned].reverse().map(id => categories + "/" + id);
+    if (this.plant) paths.unshift("/api/admin/plants/" + this.plant.id);
+    if (paths.length === 0) return;
+
+    const failures: string[] = [];
+    for (const path of paths) {
+      request("DELETE", path, this.token).then(({status}) => {
+        if (status !== 200 && status !== 404) failures.push(path + " returned HTTP " + status);
+      });
     }
+    return cy.then(() => {
+      expect(failures, "Failed to delete category fixtures").to.deep.equal([]);
+    });
   }
 }

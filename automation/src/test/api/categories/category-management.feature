@@ -10,20 +10,22 @@ Feature: Admin category management via API
     And only Cactus and CactusBlue are returned in order with their parent
 
   @TC-CAT-API-002
-  Scenario: Exclude the edited main category
+  Scenario: List main categories in name order, excluding the edited category
     Given the category API role is Admin
-    And the category fixtures are Indoor, Outdoor, Ferns/Indoor
+    And the category database starts empty
+    And the category fixtures are Outdoor, Indoor, Alpine, Ferns/Indoor
     When I list main categories excluding Indoor
     Then the response is 200 with message "Main categories retrieved successfully"
-    And the main options are ordered and exclude Indoor and Ferns
+    And only the main categories Alpine and Outdoor are returned in that order
 
   @TC-CAT-API-003
   Scenario: List only subcategories in parent and name order
     Given the category API role is Admin
-    And the category fixtures are Indoor, Outdoor, Cactus/Indoor, Ferns/Indoor, Roses/Outdoor
+    And the category database starts empty
+    And the category fixtures are Outdoor, Indoor, Roses/Outdoor, Ferns/Indoor, Cactus/Indoor
     When I list subcategories
     Then the response is 200 with message "Sub-categories retrieved successfully"
-    And the child options are ordered by parent and name
+    And only Cactus, Ferns and Roses are returned in parent and name order
 
   @TC-CAT-API-004
   Scenario: Read an absent ID

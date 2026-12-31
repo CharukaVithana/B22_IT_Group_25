@@ -10,6 +10,7 @@ afterEach(() => { world?.clean(); });
 Given(/^the category API role is (Admin|Client|Guest)$/, (role: "Admin" | "Client" | "Guest") => {
   if (role !== "Guest") login(role).then(token => { world.token = token; });
 });
+Given("the category database starts empty", () => world.requireEmpty());
 Given(/^the category fixtures are (.+)$/, (entries: string) => {
   entries.split(", ").forEach(entry => {
     const [name, parent] = entry.split("/");
@@ -62,21 +63,20 @@ Then("only Cactus and CactusBlue are returned in order with their parent", () =>
   expect(rows.map(row => row.name)).to.deep.equal(["Cactus", "CactusBlue"]);
   for (const row of rows) expect(row).to.include({id: world.id(row.name), parentId: world.id("Indoor"), parentName: "Indoor"});
 });
-Then("the main options are ordered and exclude Indoor and Ferns", () => {
+Then("only the main categories Alpine and Outdoor are returned in that order", () => {
   const rows: Category[] = world.response.body.data;
-  const names = rows.map(row => row.name);
-  expect(names).to.deep.equal([...names].sort((a,b) => a.localeCompare(b)));
-  expect(rows.every(row => row.parentId == null)).to.equal(true);
-  const ids = rows.map(row => row.id);
-  expect(ids).to.include(world.id("Outdoor"));
-  for (const name of ["Indoor", "Ferns"]) expect(ids).not.to.include(world.id(name));
+  expect(rows.map(({id, name, parentId}) => ({id, name, parentId: parentId ?? null}))).to.deep.equal([
+    {id: world.id("Alpine"), name: "Alpine", parentId: null},
+    {id: world.id("Outdoor"), name: "Outdoor", parentId: null},
+  ]);
 });
-Then("the child options are ordered by parent and name", () => {
+Then("only Cactus, Ferns and Roses are returned in parent and name order", () => {
   const rows: Category[] = world.response.body.data;
-  expect(rows.every(row => !!row.parentId && !!row.parentName)).to.equal(true);
-  expect(rows).to.deep.equal([...rows].sort((a,b) =>
-    a.parentName!.localeCompare(b.parentName!) || a.name.localeCompare(b.name)));
-  expect(rows.map(row => row.id)).to.include.members(["Cactus","Ferns","Roses"].map(name => world.id(name)));
+  expect(rows.map(({id, name, parentId, parentName}) => ({id, name, parentId, parentName}))).to.deep.equal([
+    {id: world.id("Cactus"), name: "Cactus", parentId: world.id("Indoor"), parentName: "Indoor"},
+    {id: world.id("Ferns"), name: "Ferns", parentId: world.id("Indoor"), parentName: "Indoor"},
+    {id: world.id("Roses"), name: "Roses", parentId: world.id("Outdoor"), parentName: "Outdoor"},
+  ]);
 });
 Then("the response and saved category match {string} with parent {string}", (name: string, parent: string) => {
   const created: Category = world.response.body.data;
