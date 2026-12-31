@@ -137,17 +137,17 @@ export class PurchaseWorld {
     }
     for (const plantId of [...this.ownedPlantIds].reverse()) {
       request("DELETE", `/api/admin/plants/${plantId}`, token).then((res) => {
-        expect([200, 404]).to.include(res.status);
+        expect([200, 404, 409]).to.include(res.status);
       });
     }
     for (const subId of [...this.ownedSubCategoryIds].reverse()) {
       request("DELETE", `/api/admin/categories/${subId}`, token).then((res) => {
-        expect([200, 404]).to.include(res.status);
+        expect([200, 404, 409]).to.include(res.status);
       });
     }
     for (const mainId of [...this.ownedMainCategoryIds].reverse()) {
       request("DELETE", `/api/admin/categories/${mainId}`, token).then((res) => {
-        expect([200, 404]).to.include(res.status);
+        expect([200, 404, 409]).to.include(res.status);
       });
     }
   }

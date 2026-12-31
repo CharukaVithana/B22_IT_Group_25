@@ -67,3 +67,28 @@ Feature: Client Buy Plant page via UI
     And the client enters quantity "-1" on Buy Plant and attempts confirmation
     Then Buy Plant displays quantity error "Quantity must be greater than 0" and total price "–"
     And the client remains on the Buy Plant page
+
+  @TC-PUR-UI-007 @known-bug @BUG_003
+  Scenario: Reject stale-stock purchase and refresh available stock without manual reload
+    Given a UI purchase test plant "Fern" priced at 180 with stock 5
+    When the client opens Buy Plant from the seeded plant details page
+    And the client enters quantity "3" on Buy Plant
+    And another client purchases 3 units of the seeded plant in a separate session
+    And the client attempts confirmation on Buy Plant without refreshing
+    Then Buy Plant remains open with error "Only 2 items available in stock" and refreshed stock "2"
+
+  @TC-PUR-UI-009
+  Scenario: Confirm purchase and display success message and new row on My Purchases
+    Given a UI purchase test plant "Fern" priced at 180 with stock 4
+    When the client opens Buy Plant from the seeded plant details page
+    And the client attempts confirmation on Buy Plant without refreshing
+    Then the browser navigates to "/client/purchases"
+    And My Purchases displays success message "Purchase completed successfully."
+    And My Purchases lists the seeded plant with quantity "1", unit price "180.00", and total price "180.00"
+
+  @TC-PUR-UI-011 @known-bug @BUG_008
+  Scenario: Show empty history message and Browse plants button when client has no purchases
+    When the client opens My Purchases
+    Then My Purchases shows empty message "You have not made any purchases yet." and a Browse plants link
+    When the client clicks Browse plants on My Purchases
+    Then the browser navigates to "/client/plants"

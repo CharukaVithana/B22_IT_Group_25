@@ -1,8 +1,11 @@
 import { Before, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
+import { createPurchase } from "../../../main/api/purchases.client";
 import { BuyPlantPage } from "../../../main/ui/pages/buy-plant.page";
+import { MyPurchasesPage } from "../../../main/ui/pages/my-purchases.page";
 import { PurchaseWorld } from "../../support/purchases";
 
 const buyPlantPage = new BuyPlantPage();
+const myPurchasesPage = new MyPurchasesPage();
 let world: PurchaseWorld;
 
 Before(() => {
@@ -127,3 +130,75 @@ Then("the browser returns to the seeded plant details page", () => {
     expect(pathname, "plant details pathname").to.equal(`/client/plants/${world.plant!.id}`);
   });
 });
+
+When(
+  "another client purchases {int} units of the seeded plant in a separate session",
+  (quantity: number) => {
+    expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+    return world.createSecondAuthenticatedClient().then((secondClient) =>
+      createPurchase(secondClient.token, { plantId: world.plant!.id, quantity }).then((res) => {
+        expect(res.status, "Second client purchase status").to.equal(201);
+        world.trackSale(res.body.data?.id);
+      }),
+    );
+  },
+);
+
+When("the client attempts confirmation on Buy Plant without refreshing", () => {
+  buyPlantPage.submitIfEnabled();
+});
+
+When("the client opens My Purchases", () => {
+  myPurchasesPage.visit();
+});
+
+When("the client clicks Browse plants on My Purchases", () => {
+  myPurchasesPage.clickBrowsePlants();
+});
+
+Then(
+  "Buy Plant remains open with error {string} and refreshed stock {string}",
+  (expectedError: string, expectedStock: string) => {
+    expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+    return buyPlantPage.currentPathname().then((pathname) => {
+      expect(pathname, "still on Buy Plant").to.equal(`/client/plants/${world.plant!.id}/buy`);
+      return buyPlantPage.readQuantityValidation().then((validation) => {
+        expect(validation.errorText, "stale-stock error").to.equal(expectedError);
+        return buyPlantPage.readFormSummary().then((summary) => {
+          expect(summary.availableStock, "refreshed stock").to.equal(expectedStock);
+        });
+      });
+    });
+  },
+);
+
+Then("My Purchases displays success message {string}", (expectedMessage: string) => {
+  myPurchasesPage.waitForLoaded();
+  return myPurchasesPage.readPageAlert().then((alertText) => {
+    expect(alertText, "page alert").to.contain(expectedMessage);
+  });
+});
+
+Then(
+  "My Purchases lists the seeded plant with quantity {string}, unit price {string}, and total price {string}",
+  (expectedQty: string, expectedUnitPrice: string, expectedTotalPrice: string) => {
+    expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+    return myPurchasesPage.readRows().then((rows) => {
+      const match = rows.find((row) => row.plantName === world.plant!.name);
+      expect(match, `Purchase row for ${world.plant!.name}`).to.not.be.undefined;
+      expect(match?.quantity, "row quantity").to.equal(expectedQty);
+      expect(match?.unitPrice, "row unitPrice").to.equal(expectedUnitPrice);
+      expect(match?.totalPrice, "row totalPrice").to.equal(expectedTotalPrice);
+    });
+  },
+);
+
+Then(
+  "My Purchases shows empty message {string} and a Browse plants link",
+  (expectedMessage: string) => {
+    return myPurchasesPage.readEmptyState().then((state) => {
+      expect(state.bodyText, "empty history text").to.contain(expectedMessage);
+      expect(state.browsePlantsVisible, "Browse plants visible").to.equal(true);
+    });
+  },
+);

@@ -61,4 +61,21 @@ export class MyPurchasesPage {
     cy.get(this.pagination).contains("button", "Next").should("be.visible").click();
     this.waitForLoaded();
   }
+
+  readEmptyState(): Cypress.Chainable<{
+    bodyText: string;
+    browsePlantsVisible: boolean;
+  }> {
+    return cy.get(this.tableBody).should("be.visible").then(($body) => {
+      const $browse = $body.find('a[href="/client/plants"]');
+      return {
+        bodyText: $body.text().trim(),
+        browsePlantsVisible: $browse.length > 0 && $browse.is(":visible"),
+      };
+    });
+  }
+
+  clickBrowsePlants(): void {
+    cy.get(this.tableBody).find('a[href="/client/plants"]').should("be.visible").click();
+  }
 }
