@@ -23,29 +23,32 @@ Feature: Client Buy Plant page via UI
     And the client enters quantity "4" on Buy Plant
     Then Buy Plant total price updates to "720.00"
 
-  @TC-PUR-UI-004
-  Scenario: Reject blank quantity with inline validation and dash total price
+  Scenario Outline: Reject invalid quantity with inline validation and dash total price
     Given a UI purchase test plant "Fern" priced at 180 with stock 5
     When the client opens Buy Plant from the seeded plant details page
-    And the client enters quantity "" on Buy Plant and attempts confirmation
-    Then Buy Plant displays quantity error "Quantity is required" and total price "–"
+    And the client enters quantity "<quantity>" on Buy Plant and attempts confirmation
+    Then Buy Plant displays quantity error "<error>" and total price "–"
     And the client remains on the Buy Plant page
 
-  @TC-PUR-UI-005
-  Scenario: Reject fractional quantity with inline validation and dash total price
-    Given a UI purchase test plant "Fern" priced at 180 with stock 5
-    When the client opens Buy Plant from the seeded plant details page
-    And the client enters quantity "1.5" on Buy Plant and attempts confirmation
-    Then Buy Plant displays quantity error "Quantity must be a whole number" and total price "–"
-    And the client remains on the Buy Plant page
+    @TC-PUR-UI-004
+    Examples:
+      | quantity | error                |
+      |          | Quantity is required |
 
-  @TC-PUR-UI-006 @known-bug @BUG_006
-  Scenario: Reject zero quantity with inline validation and dash total price
-    Given a UI purchase test plant "Fern" priced at 180 with stock 5
-    When the client opens Buy Plant from the seeded plant details page
-    And the client enters quantity "0" on Buy Plant and attempts confirmation
-    Then Buy Plant displays quantity error "Quantity must be greater than 0" and total price "–"
-    And the client remains on the Buy Plant page
+    @TC-PUR-UI-005
+    Examples:
+      | quantity | error                           |
+      | 1.5      | Quantity must be a whole number |
+
+    @TC-PUR-UI-006 @known-bug @BUG_006
+    Examples:
+      | quantity | error                           |
+      | 0        | Quantity must be greater than 0 |
+
+    @TC-PUR-UI-014 @known-bug @BUG_006
+    Examples:
+      | quantity | error                           |
+      | -1       | Quantity must be greater than 0 |
 
   @TC-PUR-UI-008
   Scenario: Show yellow out-of-stock banner and disable Confirm Purchase for zero-stock plant
@@ -59,14 +62,6 @@ Feature: Client Buy Plant page via UI
     When the client opens Buy Plant from the seeded plant details page
     And the client clicks Cancel on Buy Plant
     Then the browser returns to the seeded plant details page
-
-  @TC-PUR-UI-014 @known-bug @BUG_006
-  Scenario: Reject negative quantity with inline validation and dash total price
-    Given a UI purchase test plant "Fern" priced at 180 with stock 5
-    When the client opens Buy Plant from the seeded plant details page
-    And the client enters quantity "-1" on Buy Plant and attempts confirmation
-    Then Buy Plant displays quantity error "Quantity must be greater than 0" and total price "–"
-    And the client remains on the Buy Plant page
 
   @TC-PUR-UI-007 @known-bug @BUG_003
   Scenario: Reject stale-stock purchase and refresh available stock without manual reload
@@ -102,12 +97,11 @@ Feature: Client Buy Plant page via UI
 
   @TC-PUR-UI-013 @known-bug @BUG_008
   Scenario: Sort My Purchases by quantity ascending when clicking the Quantity header
-    Given a UI purchase test plant "Aloe" priced at 180 with stock 10
-    And a UI purchase test plant "Fern" priced at 180 with stock 10
-    And a UI purchase test plant "Palm" priced at 180 with stock 10
-    And the signed-in UI client has purchased 3 units of "Aloe" via API
-    And the signed-in UI client has purchased 1 units of "Fern" via API
-    And the signed-in UI client has purchased 2 units of "Palm" via API
+    Given the signed-in UI client has purchased the following plants:
+      | plant | price | stock | quantity |
+      | Aloe  | 180   | 10    | 3        |
+      | Fern  | 180   | 10    | 1        |
+      | Palm  | 180   | 10    | 2        |
     When the client opens My Purchases
     And the client sorts My Purchases by Quantity ascending
     Then My Purchases displays 3 rows ordered by quantity "1, 2, 3" with an ascending sort indicator

@@ -32,6 +32,8 @@ export class PurchaseWorld {
   createdPurchaseIds: number[] = [];
   clientAPurchaseId?: number;
   clientBPurchaseId?: number;
+  lastPurchaseUtc = "";
+  firstPageQuantities: string[] = [];
   response!: Cypress.Response<ApiEnvelope<unknown>>;
   followUpResponse?: Cypress.Response<ApiEnvelope<unknown>>;
   secondResponse?: Cypress.Response<ApiEnvelope<unknown>>;

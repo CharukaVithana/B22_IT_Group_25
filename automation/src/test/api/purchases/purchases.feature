@@ -25,32 +25,28 @@ Feature: Client plant purchase validation and buy-info via API
     And the purchase API error for "quantity" is "Quantity is required"
     And the seeded plant still has 8 units in stock
 
-  @TC-PUR-API-004
-  Scenario: Reject a purchase when quantity is a fractional number
-    Given a purchase test plant "Fern" priced at 180 with stock 8
-    When the client submits a purchase for quantity 1.5
+  Scenario Outline: Reject a purchase with an invalid quantity without changing stock
+    Given a purchase test plant "Fern" priced at 180 with stock <stock>
+    When the client submits a purchase for quantity <quantity>
     Then the purchase API response status is 400 and success is false
     And the purchase API response message is "Validation failed"
-    And the purchase API error for "quantity" is "Quantity must be a whole number"
-    And the seeded plant still has 8 units in stock
+    And the purchase API error for "quantity" is "<error>"
+    And the seeded plant still has <stock> units in stock
 
-  @TC-PUR-API-005
-  Scenario: Reject a purchase when quantity is zero
-    Given a purchase test plant "Fern" priced at 180 with stock 8
-    When the client submits a purchase for quantity 0
-    Then the purchase API response status is 400 and success is false
-    And the purchase API response message is "Validation failed"
-    And the purchase API error for "quantity" is "Quantity must be greater than 0"
-    And the seeded plant still has 8 units in stock
+    @TC-PUR-API-004
+    Examples:
+      | stock | quantity | error                           |
+      | 8     | 1.5      | Quantity must be a whole number |
 
-  @TC-PUR-API-006
-  Scenario: Reject a purchase when requested quantity exceeds available stock
-    Given a purchase test plant "Fern" priced at 180 with stock 2
-    When the client submits a purchase for quantity 3
-    Then the purchase API response status is 400 and success is false
-    And the purchase API response message is "Validation failed"
-    And the purchase API error for "quantity" is "Only 2 items available in stock"
-    And the seeded plant still has 2 units in stock
+    @TC-PUR-API-005
+    Examples:
+      | stock | quantity | error                           |
+      | 8     | 0        | Quantity must be greater than 0 |
+
+    @TC-PUR-API-006
+    Examples:
+      | stock | quantity | error                           |
+      | 2     | 3        | Only 2 items available in stock |
 
   @TC-PUR-API-007
   Scenario: Reject a purchase when the plant is out of stock

@@ -13,6 +13,7 @@ export class MyPurchasesPage {
   private readonly listSummary = '[data-testid="list-summary"]';
   private readonly pagination = '[data-testid="pagination"]';
   private readonly quantityHeader = 'th[data-sort="quantity"]';
+  private readonly browsePlantsLink = 'a[href="/client/plants"]';
 
   visit(): void {
     cy.visit(this.path);
@@ -73,7 +74,7 @@ export class MyPurchasesPage {
     browsePlantsVisible: boolean;
   }> {
     return cy.get(this.tableBody).should("be.visible").then(($body) => {
-      const $browse = $body.find('a[href="/client/plants"]');
+      const $browse = $body.find(this.browsePlantsLink);
       return {
         bodyText: $body.text().trim(),
         browsePlantsVisible: $browse.length > 0 && $browse.is(":visible"),
@@ -82,6 +83,6 @@ export class MyPurchasesPage {
   }
 
   clickBrowsePlants(): void {
-    cy.get(this.tableBody).find('a[href="/client/plants"]').should("be.visible").click();
+    cy.get(this.tableBody).find(this.browsePlantsLink).should("be.visible").click();
   }
 }

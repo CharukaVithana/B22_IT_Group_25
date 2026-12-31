@@ -14,7 +14,6 @@ export class BuyPlantPage {
   private readonly backToCatalogLink = '[data-testid="back-to-catalog"]';
   private readonly pageAlert = '[data-testid="page-alert"]';
   private readonly detailBuyButton = '[data-testid="buy-button"]';
-  private readonly purchasesNavLink = 'a[href="/client/purchases"]';
 
   openFromPlantDetails(plantId: number): void {
     cy.visit(`/client/plants/${plantId}`);
@@ -52,10 +51,6 @@ export class BuyPlantPage {
 
   clickBackToCatalog(): void {
     cy.get(this.backToCatalogLink).should("be.visible").click();
-  }
-
-  clickMyPurchasesNav(): void {
-    cy.get(this.purchasesNavLink).should("be.visible").click();
   }
 
   readFormSummary(): Cypress.Chainable<{

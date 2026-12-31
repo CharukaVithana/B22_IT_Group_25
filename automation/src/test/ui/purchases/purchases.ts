@@ -1,5 +1,6 @@
-import { Before, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
-import { createPurchase, loginClientAccount } from "../../../main/api/purchases.client";
+import { Before, DataTable, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
+import { createPurchase, listPurchases, loginClientAccount } from "../../../main/api/purchases.client";
+import { formatColomboDateTime } from "../../../main/support/date-format";
 import { BuyPlantPage } from "../../../main/ui/pages/buy-plant.page";
 import { MyPurchasesPage } from "../../../main/ui/pages/my-purchases.page";
 import { PurchaseWorld } from "../../support/purchases";
@@ -7,28 +8,9 @@ import { PurchaseWorld } from "../../support/purchases";
 const buyPlantPage = new BuyPlantPage();
 const myPurchasesPage = new MyPurchasesPage();
 let world: PurchaseWorld;
-let lastPurchaseUtc = "";
-let firstPageQuantities: string[] = [];
-
-function formatColomboDateTime(isoUtc: string): string {
-  const date = new Date(isoUtc);
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Colombo",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${get("day")} ${get("month")} ${get("year")}, ${get("hour")}:${get("minute")}`;
-}
 
 Before(() => {
   world = new PurchaseWorld();
-  lastPurchaseUtc = "";
-  firstPageQuantities = [];
 });
 
 afterEach(() => {
@@ -211,6 +193,10 @@ Then(
       expect(match?.quantity, "row quantity").to.equal(expectedQty);
       expect(match?.unitPrice, "row unitPrice").to.equal(expectedUnitPrice);
       expect(match?.totalPrice, "row totalPrice").to.equal(expectedTotalPrice);
+      return listPurchases(world.client.token).then((res) => {
+        const created = res.body.data?.content.find((r) => r.plantName === world.plant!.name);
+        world.trackSale(created?.id);
+      });
     });
   },
 );
@@ -225,6 +211,21 @@ Then(
   },
 );
 
+Given("the signed-in UI client has purchased the following plants:", (table: DataTable) => {
+  for (const row of table.hashes()) {
+    const plantName = row.plant;
+    const price = Number(row.price);
+    const stock = Number(row.stock);
+    const quantity = Number(row.quantity);
+    world.seedPlant(plantName, price, stock).then((seeded) =>
+      createPurchase(world.client.token, { plantId: seeded.id, quantity }).then((res) => {
+        expect(res.status, `Seed UI purchase of ${plantName}`).to.equal(201);
+        world.trackSale(res.body.data?.id);
+      }),
+    );
+  }
+});
+
 Given(
   "the signed-in UI client has purchased {int} units of {string} via API",
   (quantity: number, plantAlias: string) => {
@@ -233,7 +234,7 @@ Given(
     return createPurchase(world.client.token, { plantId: plant!.id, quantity }).then((res) => {
       expect(res.status, `Seed UI purchase of ${plantAlias}`).to.equal(201);
       world.trackSale(res.body.data?.id);
-      lastPurchaseUtc = res.body.data?.purchaseDate ?? "";
+      world.lastPurchaseUtc = res.body.data?.purchaseDate ?? "";
     });
   },
 );
@@ -265,8 +266,8 @@ Then(
   (plantAlias: string, expectedQty: string, expectedUnitPrice: string, expectedTotalPrice: string) => {
     const plant = world.plants.get(plantAlias);
     expect(plant, `Seeded plant ${plantAlias}`).to.not.be.undefined;
-    expect(lastPurchaseUtc, "UTC purchaseDate from API").to.match(/Z$/);
-    const expectedColombo = formatColomboDateTime(lastPurchaseUtc);
+    expect(world.lastPurchaseUtc, "UTC purchaseDate from API").to.match(/Z$/);
+    const expectedColombo = formatColomboDateTime(world.lastPurchaseUtc);
 
     return myPurchasesPage.readRows().then((rows) => {
       const match = rows.find((row) => row.plantName === plant!.name);
@@ -302,8 +303,8 @@ Then(
     return myPurchasesPage.readSummary().then((summary) => {
       expect(summary, "page 1 summary").to.equal(expectedSummary);
       return myPurchasesPage.readRows().then((rows) => {
-        firstPageQuantities = rows.map((r) => r.quantity);
-        expect(firstPageQuantities, "page 1 quantities").to.deep.equal(expectedQuantities);
+        world.firstPageQuantities = rows.map((r) => r.quantity);
+        expect(world.firstPageQuantities, "page 1 quantities").to.deep.equal(expectedQuantities);
       });
     });
   },
@@ -317,7 +318,7 @@ Then(
       return myPurchasesPage.readRows().then((rows) => {
         const page2Quantities = rows.map((r) => r.quantity);
         expect(page2Quantities, "page 2 quantities").to.deep.equal([expectedQty]);
-        expect(firstPageQuantities, "no duplicate from page 1").to.not.include(expectedQty);
+        expect(world.firstPageQuantities, "no duplicate from page 1").to.not.include(expectedQty);
       });
     });
   },
