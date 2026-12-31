@@ -1,0 +1,100 @@
+import { login, request } from "./categories.client";
+
+export interface ApiEnvelope<T> {
+  success: boolean;
+  message: string;
+  data?: T;
+  errors?: Record<string, string>;
+}
+
+export interface BuyInfo {
+  plantId?: number;
+  plantName: string;
+  unitPrice: number;
+  availableStock: number;
+}
+
+export interface PurchaseRecord {
+  id: number;
+  plantId?: number;
+  plantName: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  purchaseDate?: string;
+}
+
+export interface PagedResponse<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface AdminSaleRecord {
+  id: number;
+  customer: string;
+  unitPrice: number;
+  totalPrice: number;
+}
+
+export interface PurchaseRequestPayload {
+  plantId: number;
+  quantity?: unknown;
+}
+
+export function loadPurchasePayload(
+  fixtureName: "purchase-plant.json" | "purchase-missing-quantity.json",
+  overrides: PurchaseRequestPayload,
+): Cypress.Chainable<PurchaseRequestPayload> {
+  return cy
+    .fixture<PurchaseRequestPayload>(`purchases/${fixtureName}`)
+    .then((template) => ({ ...template, ...overrides }));
+}
+
+export function loginAdmin(): Cypress.Chainable<string> {
+  return login("Admin");
+}
+
+export function loginClientAccount(
+  username: string,
+  password: string,
+): Cypress.Chainable<string> {
+  return request("POST", "/api/client/public/auth/login", undefined, {
+    username,
+    password,
+  }).then(({ status, body }) => {
+    expect(status, "Client login status").to.equal(200);
+    expect(body?.data?.token, "Client login token").to.be.a("string").and.not.be.empty;
+    return body.data.token as string;
+  });
+}
+
+export function getBuyInfo(
+  token: string,
+  plantId: number,
+): Cypress.Chainable<Cypress.Response<ApiEnvelope<BuyInfo>>> {
+  return request("GET", `/api/client/plants/${plantId}/buy-info`, token);
+}
+
+export function createPurchase(
+  token: string,
+  payload: PurchaseRequestPayload,
+): Cypress.Chainable<Cypress.Response<ApiEnvelope<PurchaseRecord>>> {
+  return request("POST", "/api/client/purchases", token, payload);
+}
+
+export function listPurchases(
+  token: string,
+  qs?: Record<string, string | number>,
+): Cypress.Chainable<Cypress.Response<ApiEnvelope<PagedResponse<PurchaseRecord>>>> {
+  return request("GET", "/api/client/purchases", token, undefined, qs);
+}
+
+export function listAdminSales(
+  adminToken: string,
+  qs?: Record<string, string | number>,
+): Cypress.Chainable<Cypress.Response<ApiEnvelope<PagedResponse<AdminSaleRecord>>>> {
+  return request("GET", "/api/admin/sales", adminToken, undefined, qs);
+}
