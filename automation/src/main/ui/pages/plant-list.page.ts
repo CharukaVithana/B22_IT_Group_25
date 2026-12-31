@@ -99,6 +99,24 @@ export class PlantListPage {
       );
   }
 
+  waitUntilPlantAbsent(name: string): Cypress.Chainable<string[]> {
+    return cy
+      .get("#plants-body")
+      .should("not.contain.text", "Loading")
+      .should(($tbody) => {
+        const names = Array.from(
+          $tbody.find("tr[data-id] .plant-name"),
+          (el) => el.textContent?.trim() ?? "",
+        );
+        if (names.includes(name)) {
+          throw new Error(`Waiting for "${name}" to be removed from table`);
+        }
+      })
+      .then(($tbody) =>
+        Array.from($tbody.find("tr[data-id] .plant-name"), (el) => el.textContent?.trim() ?? ""),
+      );
+  }
+
   assertRowCount(expected: number): void {
     if (expected === 0) {
       this.rows().should("not.exist");
@@ -163,6 +181,26 @@ export class PlantListPage {
 
   confirmMessage() {
     return byTestId("confirm-message");
+  }
+
+  waitForConfirmDialogReady(): void {
+    this.confirmDialog()
+      .should("be.visible")
+      .and("have.class", "show")
+      .and("have.css", "opacity", "1")
+      .and(($el) => {
+        const win = $el[0].ownerDocument.defaultView as
+          | (Window & {
+              bootstrap?: {
+                Modal?: { getInstance: (el: Element) => { _isTransitioning?: boolean } | null };
+              };
+            })
+          | null;
+        const instance = win?.bootstrap?.Modal?.getInstance($el[0]);
+        if (instance?._isTransitioning) {
+          throw new Error("Waiting for confirmation dialog transition to finish");
+        }
+      });
   }
 
   cancelDelete(): void {

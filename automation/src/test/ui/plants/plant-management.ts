@@ -114,14 +114,14 @@ When(/^I click the (name|price|quantity) sort header$/, (column: "name" | "price
 
 When("I click Delete on plant {string} and cancel confirmation", (name: string) => {
   plantListPage.clickDeleteForPlant(world.plant(name).id);
-  plantListPage.confirmDialog().should("be.visible");
+  plantListPage.waitForConfirmDialogReady();
   plantListPage.confirmMessage().should("contain.text", name);
   plantListPage.cancelDelete();
 });
 
 When("I click Delete on plant {string} and confirm deletion", (name: string) => {
   plantListPage.clickDeleteForPlant(world.plant(name).id);
-  plantListPage.confirmDialog().should("be.visible");
+  plantListPage.waitForConfirmDialogReady();
   plantListPage.confirmDelete();
 });
 
@@ -257,7 +257,7 @@ Then("the plant list displays the empty message {string}", (message: string) => 
 
 Then("the plant list does not contain {string}", (name: string) => {
   plantListPage.assertOnListPage();
-  plantListPage.readVisiblePlantNames().then((names) => {
+  plantListPage.waitUntilPlantAbsent(name).then((names) => {
     expect(names).not.to.include(name);
   });
 });
