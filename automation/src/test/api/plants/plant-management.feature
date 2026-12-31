@@ -258,3 +258,114 @@ Feature: Admin plant management via API
     When I filter admin plants by category ID 999999
     Then the plant API status is 200 with message "Plants retrieved successfully"
     And the plant list is empty with totalElements 0
+
+  @TC-APM-API-001 @known-bug
+  Scenario: Plant creation returns a quantity field error when quantity exceeds 32-bit integer range
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Cactus/Indoor
+    When I create a plant named "PlantQtyOver" in category "Cactus" with price 10.00 and raw quantity "99999999999"
+    Then the plant API status is 400 with message "Validation failed"
+    And the plant validation errors contain a message for "quantity"
+
+  @TC-APM-API-002 @known-bug
+  Scenario: Plant creation returns a categoryId field error when categoryId exceeds 64-bit integer range
+    Given the plant API role is Admin
+    When I create a plant named "PlantCatOver" with raw categoryId "99999999999999999999", price 10.00 and quantity 5
+    Then the plant API status is 400 with message "Validation failed"
+    And the plant validation error for "categoryId" is "Category must be a valid category ID"
+
+  @TC-APM-API-004 @known-bug
+  Scenario: Plant update returns a quantity field error when quantity exceeds 32-bit integer range
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Cactus/Indoor
+    And the plant "Rubber Plant" exists in category "Cactus" with price 12.50 and quantity 10
+    When I update plant "Rubber Plant" in category "Cactus" with price 12.50 and raw quantity "99999999999"
+    Then the plant API status is 400 with message "Validation failed"
+    And the plant validation errors contain a message for "quantity"
+    And fetching plant "Rubber Plant" still shows quantity 10
+
+  @admin-plants-update
+  Scenario: Admin updates plant fields, transitions lowStock to true, and persists changes
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Cactus/Indoor, Fern/Indoor
+    And the plant "Snake Plant" exists in category "Cactus" with price 15.75 and quantity 10
+    When I update plant "Snake Plant" to name "Snake Plant Updated" in category "Fern" with price 18.5 and quantity 4
+    Then the plant API status is 200 with message "Plant updated successfully"
+    And the returned plant has name "Snake Plant Updated", category "Fern" under "Indoor", price 18.5, quantity 4 and lowStock true
+    And fetching the returned plant by ID returns identical details
+
+  @admin-plants-update
+  Scenario: Admin update allows keeping the plant's own name with different letter case
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Fern/Indoor
+    And the plant "Snake Plant" exists in category "Fern" with price 15.75 and quantity 4
+    When I update plant "Snake Plant" to name "snake plant" in category "Fern" with price 19.00 and quantity 8
+    Then the plant API status is 200 with message "Plant updated successfully"
+    And the returned plant has name "snake plant", price 19, quantity 8 and lowStock false
+
+  @admin-plants-update
+  Scenario: Admin update rejects renaming a plant to another plant's existing name with 409
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Fern/Indoor
+    And the plant "Snake Plant" exists in category "Fern" with price 15.75 and quantity 10
+    And the plant "Aloe Vera" exists in category "Fern" with price 10.50 and quantity 4
+    When I update plant "Snake Plant" to name "ALOE VERA" in category "Fern" with price 19.00 and quantity 8
+    Then the plant API status is 409 with message "Validation failed"
+    And the plant validation error for "name" is "Plant name already exists"
+
+  @admin-plants-delete
+  Scenario: Admin deletes an unused plant and subsequent lookups and deletes return 404
+    Given the plant API role is Admin
+    And the plant categories are Outdoor, Rose/Outdoor
+    And the plant "Ivy" exists in category "Rose" with price 0.01 and quantity 0
+    When I delete plant "Ivy"
+    Then the plant API status is 200 with message "Plant deleted successfully"
+    And the plant response omits data
+    And fetching and deleting plant "Ivy" both return 404 "Plant not found"
+
+  @admin-plants-delete
+  Scenario: Deleting a plant with sales records is blocked with 409 and preserves the plant
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Cactus/Indoor
+    And the plant "Snake Plant" exists in category "Cactus" with price 15.75 and quantity 8
+    And a sale of quantity 1 exists for plant "Snake Plant"
+    When I delete plant "Snake Plant"
+    Then the plant API status is 409 with message "Plant cannot be deleted because it has sales records."
+    And fetching plant "Snake Plant" still shows quantity 7
+
+  @admin-plants-delete
+  Scenario: Deleting a plant succeeds after its sales records are removed
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Cactus/Indoor
+    And the plant "Snake Plant" exists in category "Cactus" with price 15.75 and quantity 8
+    And a sale of quantity 1 exists for plant "Snake Plant"
+    When I remove the sale and delete plant "Snake Plant" again
+    Then the plant API status is 200 with message "Plant deleted successfully"
+    And the plant response omits data
+
+  @admin-plants-query
+  Scenario: Single plant lookup returns 404 for a nonexistent plant ID
+    Given the plant API role is Admin
+    And plant ID 999999 does not exist
+    When I retrieve plant by ID "999999"
+    Then the plant API status is 404 with message "Plant not found"
+
+  @admin-plants-query
+  Scenario: Single plant lookup returns 400 for a non-numeric plant ID
+    Given the plant API role is Admin
+    When I retrieve plant by ID "abc"
+    Then the plant API status is 400 with success false
+
+  @admin-plants-query
+  Scenario Outline: Plant list rejects invalid pagination and sorting query parameters
+    Given the plant API role is Admin
+    When I query admin plants with "<param>" set to "<value>"
+    Then the plant API status is 400 with message "<message>"
+
+    Examples:
+      | param   | value   | message                                         |
+      | page    | 0       | Page must be 1 or greater                       |
+      | size    | 0       | Size must be between 1 and 100                  |
+      | size    | 101     | Size must be between 1 and 100                  |
+      | sortBy  | invalid | Invalid sortBy value. Allowed: name, price, quantity |
+      | sortDir | up      | Invalid sortDir value. Allowed: asc, desc       |
