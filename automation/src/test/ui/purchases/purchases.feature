@@ -10,18 +10,32 @@ Feature: Client Buy Plant page via UI
     Then Buy Plant displays the seeded plant name, unit price "180.00", stock "10", quantity "1", and total "180.00"
 
   @TC-PUR-UI-002
-  Scenario: Display Plant not found and Back to Catalog for a nonexistent plant ID
-    When the client visits Buy Plant directly for nonexistent plant ID 111234
+  Scenario Outline: Display Plant not found and Back to Catalog for an invalid plant ID
+    When the client visits Buy Plant directly for invalid plant ID "<plantId>"
     Then Buy Plant shows "Plant not found" with a visible Back to Catalog link
     When the client clicks Back to Catalog
     Then the browser navigates to "/client/plants"
 
-  @TC-PUR-UI-003
-  Scenario: Update total price live when quantity changes
-    Given a UI purchase test plant "Fern" priced at 180 with stock 10
+    Examples:
+      | plantId |
+      | 111234  |
+      | abc     |
+
+  Scenario Outline: Update total price live when quantity changes
+    Given a UI purchase test plant "Fern" priced at 180 with stock <stock>
     When the client opens Buy Plant from the seeded plant details page
-    And the client enters quantity "4" on Buy Plant
-    Then Buy Plant total price updates to "720.00"
+    And the client enters quantity "<quantity>" on Buy Plant
+    Then Buy Plant total price updates to "<total>"
+
+    @TC-PUR-UI-003
+    Examples:
+      | stock | quantity | total  |
+      | 10    | 4        | 720.00 |
+
+    @TC-PUR-UI-003 @known-bug @BUG_004
+    Examples:
+      | stock | quantity | total    |
+      | 15    | 10       | 1,800.00 |
 
   Scenario Outline: Reject invalid quantity with inline validation and dash total price
     Given a UI purchase test plant "Fern" priced at 180 with stock 5
@@ -39,6 +53,7 @@ Feature: Client Buy Plant page via UI
     Examples:
       | quantity | error                           |
       | 1.5      | Quantity must be a whole number |
+      | abc      | Quantity must be a whole number |
 
     @TC-PUR-UI-006 @known-bug @BUG_006
     Examples:

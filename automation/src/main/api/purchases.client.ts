@@ -1,4 +1,5 @@
 import { login, request } from "./categories.client";
+import { JsonPrimitive, loadPayload } from "./payload-loader";
 
 export interface ApiEnvelope<T> {
   success: boolean;
@@ -46,11 +47,9 @@ export interface PurchaseRequestPayload {
 
 export function loadPurchasePayload(
   fixtureName: "purchase-plant.json" | "purchase-missing-quantity.json",
-  overrides: PurchaseRequestPayload,
+  values: Record<string, JsonPrimitive>,
 ): Cypress.Chainable<PurchaseRequestPayload> {
-  return cy
-    .fixture<PurchaseRequestPayload>(`purchases/${fixtureName}`)
-    .then((template) => ({ ...template, ...overrides }));
+  return loadPayload(`purchases/${fixtureName}`, values) as unknown as Cypress.Chainable<PurchaseRequestPayload>;
 }
 
 export function loginAdmin(): Cypress.Chainable<string> {
