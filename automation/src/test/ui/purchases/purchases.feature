@@ -92,3 +92,31 @@ Feature: Client Buy Plant page via UI
     Then My Purchases shows empty message "You have not made any purchases yet." and a Browse plants link
     When the client clicks Browse plants on My Purchases
     Then the browser navigates to "/client/plants"
+
+  @TC-PUR-UI-012 @known-bug @BUG_005
+  Scenario: Display purchase details and Sri Lanka local date/time on My Purchases
+    Given a UI purchase test plant "Fern" priced at 180 with stock 10
+    And the signed-in UI client has purchased 2 units of "Fern" via API
+    When the client opens My Purchases
+    Then My Purchases shows "Fern" with quantity "2", unit price "180.00", total price "360.00", and Sri Lanka local time
+
+  @TC-PUR-UI-013 @known-bug @BUG_008
+  Scenario: Sort My Purchases by quantity ascending when clicking the Quantity header
+    Given a UI purchase test plant "Aloe" priced at 180 with stock 10
+    And a UI purchase test plant "Fern" priced at 180 with stock 10
+    And a UI purchase test plant "Palm" priced at 180 with stock 10
+    And the signed-in UI client has purchased 3 units of "Aloe" via API
+    And the signed-in UI client has purchased 1 units of "Fern" via API
+    And the signed-in UI client has purchased 2 units of "Palm" via API
+    When the client opens My Purchases
+    And the client sorts My Purchases by Quantity ascending
+    Then My Purchases displays 3 rows ordered by quantity "1, 2, 3" with an ascending sort indicator
+
+  @TC-PUR-UI-015 @known-bug @BUG_008
+  Scenario: Paginate My Purchases across pages without duplicate records
+    Given a UI purchase test plant "Fern" priced at 180 with stock 100
+    And the signed-in UI client has made 11 sequential purchases of "Fern" with quantities 1 to 11
+    When the client opens My Purchases
+    Then My Purchases page 1 shows summary "Showing 1–10 of 11 purchases" and quantities "11, 10, 9, 8, 7, 6, 5, 4, 3, 2"
+    When the client goes to the next page on My Purchases
+    Then My Purchases page 2 shows summary "Showing 11 of 11 purchases" and only quantity "1" without duplicates

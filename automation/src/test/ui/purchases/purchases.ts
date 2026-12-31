@@ -1,5 +1,5 @@
 import { Before, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
-import { createPurchase } from "../../../main/api/purchases.client";
+import { createPurchase, loginClientAccount } from "../../../main/api/purchases.client";
 import { BuyPlantPage } from "../../../main/ui/pages/buy-plant.page";
 import { MyPurchasesPage } from "../../../main/ui/pages/my-purchases.page";
 import { PurchaseWorld } from "../../support/purchases";
@@ -7,9 +7,28 @@ import { PurchaseWorld } from "../../support/purchases";
 const buyPlantPage = new BuyPlantPage();
 const myPurchasesPage = new MyPurchasesPage();
 let world: PurchaseWorld;
+let lastPurchaseUtc = "";
+let firstPageQuantities: string[] = [];
+
+function formatColomboDateTime(isoUtc: string): string {
+  const date = new Date(isoUtc);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Colombo",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")} ${get("month")} ${get("year")}, ${get("hour")}:${get("minute")}`;
+}
 
 Before(() => {
   world = new PurchaseWorld();
+  lastPurchaseUtc = "";
+  firstPageQuantities = [];
 });
 
 afterEach(() => {
@@ -18,7 +37,10 @@ afterEach(() => {
 
 Given("a signed-in client for purchase UI tests", () => {
   return cy.registerClient().then((registered) =>
-    cy.loginToClientApp(registered),
+    loginClientAccount(registered.username, registered.password).then((token) => {
+      world.client = { username: registered.username, token };
+      return cy.loginToClientApp(registered);
+    }),
   );
 });
 
@@ -199,6 +221,104 @@ Then(
     return myPurchasesPage.readEmptyState().then((state) => {
       expect(state.bodyText, "empty history text").to.contain(expectedMessage);
       expect(state.browsePlantsVisible, "Browse plants visible").to.equal(true);
+    });
+  },
+);
+
+Given(
+  "the signed-in UI client has purchased {int} units of {string} via API",
+  (quantity: number, plantAlias: string) => {
+    const plant = world.plants.get(plantAlias);
+    expect(plant, `Seeded plant ${plantAlias}`).to.not.be.undefined;
+    return createPurchase(world.client.token, { plantId: plant!.id, quantity }).then((res) => {
+      expect(res.status, `Seed UI purchase of ${plantAlias}`).to.equal(201);
+      world.trackSale(res.body.data?.id);
+      lastPurchaseUtc = res.body.data?.purchaseDate ?? "";
+    });
+  },
+);
+
+Given(
+  "the signed-in UI client has made {int} sequential purchases of {string} with quantities 1 to 11",
+  (count: number, plantAlias: string) => {
+    const plant = world.plants.get(plantAlias);
+    expect(plant, `Seeded plant ${plantAlias}`).to.not.be.undefined;
+    for (let qty = 1; qty <= count; qty += 1) {
+      createPurchase(world.client.token, { plantId: plant!.id, quantity: qty }).then((res) => {
+        expect(res.status, `Seed purchase qty ${qty}`).to.equal(201);
+        world.trackSale(res.body.data?.id);
+      });
+    }
+  },
+);
+
+When("the client sorts My Purchases by Quantity ascending", () => {
+  myPurchasesPage.clickQuantitySort();
+});
+
+When("the client goes to the next page on My Purchases", () => {
+  myPurchasesPage.clickNextPage();
+});
+
+Then(
+  "My Purchases shows {string} with quantity {string}, unit price {string}, total price {string}, and Sri Lanka local time",
+  (plantAlias: string, expectedQty: string, expectedUnitPrice: string, expectedTotalPrice: string) => {
+    const plant = world.plants.get(plantAlias);
+    expect(plant, `Seeded plant ${plantAlias}`).to.not.be.undefined;
+    expect(lastPurchaseUtc, "UTC purchaseDate from API").to.match(/Z$/);
+    const expectedColombo = formatColomboDateTime(lastPurchaseUtc);
+
+    return myPurchasesPage.readRows().then((rows) => {
+      const match = rows.find((row) => row.plantName === plant!.name);
+      expect(match, `Row for ${plant!.name}`).to.not.be.undefined;
+      expect(match?.quantity, "row quantity").to.equal(expectedQty);
+      expect(match?.unitPrice, "row unitPrice").to.equal(expectedUnitPrice);
+      expect(match?.totalPrice, "row totalPrice").to.equal(expectedTotalPrice);
+      expect(match?.purchaseDate, "Sri Lanka local purchaseDate").to.equal(expectedColombo);
+    });
+  },
+);
+
+Then(
+  "My Purchases displays {int} rows ordered by quantity {string} with an ascending sort indicator",
+  (expectedCount: number, expectedOrder: string) => {
+    const expectedQuantities = expectedOrder.split(", ");
+    return myPurchasesPage.readRows().then((rows) => {
+      expect(rows.length, "row count").to.equal(expectedCount);
+      expect(rows.map((r) => r.quantity), "sorted quantities").to.deep.equal(expectedQuantities);
+      return myPurchasesPage.readQuantitySortDirection().then((sortState) => {
+        expect(sortState.toLowerCase(), "ascending sort indicator").to.satisfy(
+          (value: string) => value.includes("asc") || value.includes("↑"),
+        );
+      });
+    });
+  },
+);
+
+Then(
+  "My Purchases page 1 shows summary {string} and quantities {string}",
+  (expectedSummary: string, expectedOrder: string) => {
+    const expectedQuantities = expectedOrder.split(", ");
+    return myPurchasesPage.readSummary().then((summary) => {
+      expect(summary, "page 1 summary").to.equal(expectedSummary);
+      return myPurchasesPage.readRows().then((rows) => {
+        firstPageQuantities = rows.map((r) => r.quantity);
+        expect(firstPageQuantities, "page 1 quantities").to.deep.equal(expectedQuantities);
+      });
+    });
+  },
+);
+
+Then(
+  "My Purchases page 2 shows summary {string} and only quantity {string} without duplicates",
+  (expectedSummary: string, expectedQty: string) => {
+    return myPurchasesPage.readSummary().then((summary) => {
+      expect(summary, "page 2 summary").to.equal(expectedSummary);
+      return myPurchasesPage.readRows().then((rows) => {
+        const page2Quantities = rows.map((r) => r.quantity);
+        expect(page2Quantities, "page 2 quantities").to.deep.equal([expectedQty]);
+        expect(firstPageQuantities, "no duplicate from page 1").to.not.include(expectedQty);
+      });
     });
   },
 );

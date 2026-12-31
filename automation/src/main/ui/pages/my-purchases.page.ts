@@ -57,6 +57,12 @@ export class MyPurchasesPage {
     this.waitForLoaded();
   }
 
+  readQuantitySortDirection(): Cypress.Chainable<string> {
+    return cy.get(this.quantityHeader).then(($th) => {
+      return ($th.attr("aria-sort") ?? $th.attr("data-dir") ?? $th.text()).trim();
+    });
+  }
+
   clickNextPage(): void {
     cy.get(this.pagination).contains("button", "Next").should("be.visible").click();
     this.waitForLoaded();
