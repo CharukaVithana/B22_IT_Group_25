@@ -290,17 +290,17 @@ Then(
 );
 
 Then("the purchase history is empty with totalElements {int}", (expectedTotal: number) => {
-  const pageData = world.response.body.data as PagedResponse<PurchaseRecord> | undefined;
-  expect(pageData, "history data").to.be.an("object");
-  expect(pageData?.content, "data.content").to.be.an("array").and.have.length(0);
-  expect(pageData?.totalElements, "data.totalElements").to.equal(expectedTotal);
+  const purchaseHistory = world.response.body.data as PagedResponse<PurchaseRecord> | undefined;
+  expect(purchaseHistory, "history data").to.be.an("object");
+  expect(purchaseHistory?.content, "data.content").to.be.an("array").and.have.length(0);
+  expect(purchaseHistory?.totalElements, "data.totalElements").to.equal(expectedTotal);
 });
 
 Then("the primary client history contains only their Aloe purchase ID", () => {
   expect(world.response.status, "Client A history status").to.equal(200);
   expect(world.response.body.success, "Client A history success").to.equal(true);
-  const pageData = world.response.body.data as PagedResponse<PurchaseRecord> | undefined;
-  const ids = (pageData?.content ?? []).map((row) => row.id);
+  const purchaseHistory = world.response.body.data as PagedResponse<PurchaseRecord> | undefined;
+  const ids = (purchaseHistory?.content ?? []).map((row) => row.id);
   expect(ids, "Client A purchase IDs").to.deep.equal([world.clientAPurchaseId]);
 });
 
@@ -308,8 +308,8 @@ Then("the second client history contains only their Fern purchase ID", () => {
   expect(world.secondResponse, "Client B history response").to.not.be.undefined;
   expect(world.secondResponse!.status, "Client B history status").to.equal(200);
   expect(world.secondResponse!.body.success, "Client B history success").to.equal(true);
-  const pageData = world.secondResponse!.body.data as PagedResponse<PurchaseRecord> | undefined;
-  const ids = (pageData?.content ?? []).map((row) => row.id);
+  const purchaseHistory = world.secondResponse!.body.data as PagedResponse<PurchaseRecord> | undefined;
+  const ids = (purchaseHistory?.content ?? []).map((row) => row.id);
   expect(ids, "Client B purchase IDs").to.deep.equal([world.clientBPurchaseId]);
 });
 
@@ -321,8 +321,8 @@ Then(
     expect(firstPlant, `Plant ${firstAlias}`).to.not.be.undefined;
     expect(secondPlant, `Plant ${secondAlias}`).to.not.be.undefined;
 
-    const pageData = world.response.body.data as PagedResponse<PurchaseRecord> | undefined;
-    const rows = pageData?.content ?? [];
+    const purchaseHistory = world.response.body.data as PagedResponse<PurchaseRecord> | undefined;
+    const rows = purchaseHistory?.content ?? [];
     expect(rows.length, "Purchase history length").to.be.at.least(2);
     const firstIdx = rows.findIndex((r) => r.plantName === firstPlant!.name);
     const secondIdx = rows.findIndex((r) => r.plantName === secondPlant!.name);
@@ -337,10 +337,10 @@ Then(
 );
 
 Then("the purchase history page is {int} and content is empty", (expectedPage: number) => {
-  const pageData = world.response.body.data as PagedResponse<PurchaseRecord> | undefined;
-  expect(pageData, "history data").to.be.an("object");
-  expect(pageData?.page, "data.page").to.equal(expectedPage);
-  expect(pageData?.content, "data.content").to.be.an("array").and.have.length(0);
+  const purchaseHistory = world.response.body.data as PagedResponse<PurchaseRecord> | undefined;
+  expect(purchaseHistory, "history data").to.be.an("object");
+  expect(purchaseHistory?.page, "data.page").to.equal(expectedPage);
+  expect(purchaseHistory?.content, "data.content").to.be.an("array").and.have.length(0);
 });
 
 Then(
@@ -375,11 +375,11 @@ Then(
   (expectedUnitPrice: number, expectedTotalPrice: number) => {
     expect(world.response.status, "History status").to.equal(200);
     expect(world.response.body.success, "History success").to.equal(true);
-    const pageData = world.response.body.data as PagedResponse<PurchaseRecord>;
-    expect(pageData.totalElements, "data.totalElements").to.equal(1);
-    expect(pageData.content, "data.content").to.have.length(1);
-    expect(pageData.content[0].id, "original purchase ID").to.equal(world.clientAPurchaseId);
-    expect(pageData.content[0].unitPrice, "retained unitPrice").to.equal(expectedUnitPrice);
-    expect(pageData.content[0].totalPrice, "retained totalPrice").to.equal(expectedTotalPrice);
+    const purchaseHistory = world.response.body.data as PagedResponse<PurchaseRecord>;
+    expect(purchaseHistory.totalElements, "data.totalElements").to.equal(1);
+    expect(purchaseHistory.content, "data.content").to.have.length(1);
+    expect(purchaseHistory.content[0].id, "original purchase ID").to.equal(world.clientAPurchaseId);
+    expect(purchaseHistory.content[0].unitPrice, "retained unitPrice").to.equal(expectedUnitPrice);
+    expect(purchaseHistory.content[0].totalPrice, "retained totalPrice").to.equal(expectedTotalPrice);
   },
 );
