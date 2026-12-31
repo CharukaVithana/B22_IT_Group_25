@@ -90,6 +90,15 @@ export class PlantListPage {
     return this.rows().then(($rows) => Array.from($rows, parseRow));
   }
 
+  readVisiblePlantNames(): Cypress.Chainable<string[]> {
+    return cy
+      .get("#plants-body")
+      .should("not.contain.text", "Loading")
+      .then(($tbody) =>
+        Array.from($tbody.find("tr[data-id] .plant-name"), (el) => el.textContent?.trim() ?? ""),
+      );
+  }
+
   assertRowCount(expected: number): void {
     if (expected === 0) {
       this.rows().should("not.exist");
