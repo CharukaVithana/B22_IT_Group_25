@@ -144,3 +144,117 @@ Feature: Admin plant management via API
     Given the plant API role is Admin
     When I send a raw plant creation body '{"name": "Bad' with Content-Type "application/json"
     Then the plant API status is 400 with message "Malformed request body"
+
+  @TC-APM-API-014
+  Scenario: Default plant list returns alphabetical order with accurate lowStock flags
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Outdoor, Cactus/Indoor, Fern/Indoor, Rose/Outdoor
+    And the following plants exist:
+      | name                      | category | price    | quantity |
+      | Snake Plant               | Cactus   | 15.75    | 10       |
+      | Aloe Vera                 | Fern     | 10.50    | 4        |
+      | Boston Fern               | Fern     | 12.50    | 6        |
+      | Ivy                       | Rose     | 0.01     | 0        |
+      | Golden Barrel Cactus Tree | Cactus   | 10000.00 | 5        |
+    When I retrieve the default admin plant list
+    Then the plant API status is 200 with message "Plants retrieved successfully"
+    And the plant list page 1 has size 10, totalElements 5 and plants in order:
+      | name                      | lowStock |
+      | Aloe Vera                 | true     |
+      | Boston Fern               | false    |
+      | Golden Barrel Cactus Tree | false    |
+      | Ivy                       | true     |
+      | Snake Plant               | false    |
+
+  @TC-APM-API-014 @known-bug
+  Scenario: Multi-page plant list returns 10 plants on page 1 and 2 remaining plants on page 2
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Cactus/Indoor
+    And 12 alphabetical plants exist in category "Cactus"
+    When I retrieve page 1 and page 2 of the admin plant list
+    Then the plant API status is 200 with message "Plants retrieved successfully"
+    And page 1 returns 10 plants and page 2 returns the remaining 2 plants of 12 total
+
+  @TC-APM-API-015
+  Scenario: Plant search performs case-insensitive partial matching
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Cactus/Indoor, Fern/Indoor
+    And the following plants exist:
+      | name        | category | price | quantity |
+      | Aloe Vera   | Fern     | 10.50 | 4        |
+      | Snake Plant | Cactus   | 15.75 | 10       |
+    When I search admin plants with "aloe"
+    Then the plant API status is 200 with message "Plants retrieved successfully"
+    And the plant list returns totalElements 1 with names "Aloe Vera"
+
+  @TC-APM-API-015
+  Scenario Outline: Plant search treats SQL wildcard characters as literals when absent
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Cactus/Indoor
+    And the plant "Snake Plant" exists in category "Cactus" with price 15.75 and quantity 10
+    When I search admin plants with "<term>"
+    Then the plant API status is 200 with message "Plants retrieved successfully"
+    And the plant list is empty with totalElements 0
+
+    Examples:
+      | term |
+      | %    |
+      | _    |
+
+  @TC-APM-API-015
+  Scenario Outline: Plant search matches literal percent and underscore characters only
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Cactus/Indoor
+    And the following plants exist:
+      | name           | category | price | quantity |
+      | 100% Wild_Moss | Cactus   | 14.00 | 7        |
+      | Snake Plant    | Cactus   | 15.75 | 10       |
+      | Aloe Vera      | Cactus   | 10.50 | 4        |
+    When I search admin plants with "<term>"
+    Then the plant API status is 200 with message "Plants retrieved successfully"
+    And the plant list returns totalElements 1 with names "100% Wild_Moss"
+
+    Examples:
+      | term |
+      | %    |
+      | _    |
+
+  @TC-APM-API-016
+  Scenario: Filtering by a sub-category returns only plants in that sub-category
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Outdoor, Cactus/Indoor, Fern/Indoor, Rose/Outdoor
+    And the following plants exist:
+      | name                      | category | price    | quantity |
+      | Snake Plant               | Cactus   | 15.75    | 10       |
+      | Golden Barrel Cactus Tree | Cactus   | 10000.00 | 5        |
+      | Aloe Vera                 | Fern     | 10.50    | 4        |
+      | Boston Fern               | Fern     | 12.50    | 6        |
+      | Ivy                       | Rose     | 0.01     | 0        |
+    When I filter admin plants by category "Cactus"
+    Then the plant API status is 200 with message "Plants retrieved successfully"
+    And the plant list returns totalElements 2 with names "Golden Barrel Cactus Tree, Snake Plant"
+
+  @TC-APM-API-016
+  Scenario: Filtering by a main category returns plants across all its sub-categories
+    Given the plant API role is Admin
+    And the plant categories are Indoor, Outdoor, Cactus/Indoor, Fern/Indoor, Rose/Outdoor
+    And the following plants exist:
+      | name                      | category | price    | quantity |
+      | Snake Plant               | Cactus   | 15.75    | 10       |
+      | Golden Barrel Cactus Tree | Cactus   | 10000.00 | 5        |
+      | Aloe Vera                 | Fern     | 10.50    | 4        |
+      | Boston Fern               | Fern     | 12.50    | 6        |
+      | Ivy                       | Rose     | 0.01     | 0        |
+    When I filter admin plants by category "Indoor"
+    Then the plant API status is 200 with message "Plants retrieved successfully"
+    And the plant list returns totalElements 4 with names "Aloe Vera, Boston Fern, Golden Barrel Cactus Tree, Snake Plant"
+
+  @TC-APM-API-016
+  Scenario: Filtering by a nonexistent category ID returns an empty list
+    Given the plant API role is Admin
+    And category ID 999999 does not exist
+    And the plant categories are Indoor, Cactus/Indoor
+    And the plant "Snake Plant" exists in category "Cactus" with price 15.75 and quantity 10
+    When I filter admin plants by category ID 999999
+    Then the plant API status is 200 with message "Plants retrieved successfully"
+    And the plant list is empty with totalElements 0
