@@ -98,3 +98,16 @@ export function listAdminSales(
 ): Cypress.Chainable<Cypress.Response<ApiEnvelope<PagedResponse<AdminSaleRecord>>>> {
   return request("GET", "/api/admin/sales", adminToken, undefined, qs);
 }
+
+export function updatePlantPrice(
+  adminToken: string,
+  plant: { id: number; name: string; categoryId: number; quantity: number },
+  newPrice: number,
+): Cypress.Chainable<Cypress.Response<ApiEnvelope<unknown>>> {
+  return request("PUT", `/api/admin/plants/${plant.id}`, adminToken, {
+    name: plant.name,
+    categoryId: plant.categoryId,
+    price: newPrice,
+    quantity: plant.quantity,
+  });
+}

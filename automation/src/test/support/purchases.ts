@@ -26,9 +26,15 @@ export interface PurchaseClientSession {
 export class PurchaseWorld {
   adminToken = "";
   client!: PurchaseClientSession;
+  secondClient?: PurchaseClientSession;
   plant?: SeededPlant;
+  plants = new Map<string, SeededPlant>();
+  createdPurchaseIds: number[] = [];
+  clientAPurchaseId?: number;
+  clientBPurchaseId?: number;
   response!: Cypress.Response<ApiEnvelope<unknown>>;
   followUpResponse?: Cypress.Response<ApiEnvelope<unknown>>;
+  secondResponse?: Cypress.Response<ApiEnvelope<unknown>>;
 
   private readonly ownedSaleIds: number[] = [];
   private readonly ownedPlantIds: number[] = [];
@@ -55,11 +61,21 @@ export class PurchaseWorld {
     );
   }
 
+  createSecondAuthenticatedClient(): Cypress.Chainable<PurchaseClientSession> {
+    return cy.registerClient().then((registered) =>
+      loginClientAccount(registered.username, registered.password).then((token) => {
+        const session = { username: registered.username, token };
+        this.secondClient = session;
+        return session;
+      }),
+    );
+  }
+
   seedPlant(name: string, unitPrice: number, stock: number): Cypress.Chainable<SeededPlant> {
-    const suffix = `${Date.now().toString(36)}${Cypress._.random(100, 999)}`;
+    const suffix = `${Cypress._.random(1000000, 9999999)}`;
     return this.ensureAdminToken().then((token) =>
       request("POST", "/api/admin/categories", token, {
-        name: `PurMain${suffix}`.slice(0, 10),
+        name: `PM${suffix}`,
         parentId: null,
       }).then((mainRes) => {
         expect(mainRes.status, "Seed main category").to.equal(201);
@@ -67,7 +83,7 @@ export class PurchaseWorld {
         this.ownedMainCategoryIds.push(mainCategoryId);
 
         return request("POST", "/api/admin/categories", token, {
-          name: `PurSub${suffix}`.slice(0, 10),
+          name: `PS${suffix}`,
           parentId: mainCategoryId,
         }).then((subRes) => {
           expect(subRes.status, "Seed sub-category").to.equal(201);
@@ -94,6 +110,7 @@ export class PurchaseWorld {
               mainCategoryId,
             };
             this.plant = seeded;
+            this.plants.set(name, seeded);
             return seeded;
           });
         });
