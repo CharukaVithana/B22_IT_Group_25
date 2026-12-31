@@ -27,3 +27,9 @@ Then("the response is {int} with message {string}", (status: number, message: st
 Then("no dashboard data is returned", () => {
   expect(response.body.data == null).to.equal(true);
 });
+
+When("someone with a fake token requests the dashboard summary", () => {
+  getDashboardSummary("fake-token").then((result) => {
+    response = result;
+  });
+});

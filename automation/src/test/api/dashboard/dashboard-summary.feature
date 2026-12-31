@@ -12,3 +12,9 @@ Feature: Admin dashboard summary via API
     When a Client requests the dashboard summary
     Then the response is 403 with message "You do not have permission to access this resource"
     And no dashboard data is returned
+
+  @TC-ASD-API-04
+  Scenario: A fake token cannot open the dashboard summary
+    When someone with a fake token requests the dashboard summary
+    Then the response is 401 with message "Invalid or expired token"
+    And no dashboard data is returned
