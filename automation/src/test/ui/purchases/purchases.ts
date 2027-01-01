@@ -28,6 +28,16 @@ Given(
   },
 );
 
+Given("another client has {int} purchase(s) of {string}", (count: number, name: string) => {
+  return world.createSecondAuthenticatedClient().then((buyer) =>
+    world.seedPlant(name, 180, count).then((plant) => {
+      for (let i = 1; i <= count; i += 1) {
+        world.seedPurchase(buyer.token, plant.id, 1, `Seed other client's purchase #${i}`);
+      }
+    }),
+  );
+});
+
 function expectPurchaseRow(
   rows: PurchaseRowData[],
   plantName: string,
@@ -193,10 +203,11 @@ Then("My Purchases displays success message {string}", (expectedMessage: string)
 });
 
 Then(
-  "My Purchases lists the seeded plant with quantity {string}, unit price {string}, and total price {string}",
+  "My Purchases lists only the seeded plant with quantity {string}, unit price {string}, and total price {string}",
   (expectedQty: string, expectedUnitPrice: string, expectedTotalPrice: string) => {
     const plant = world.requirePlant();
     return myPurchasesPage.readRows().then((rows) => {
+      expect(rows, "Only the signed-in client's purchase").to.have.length(1);
       expectPurchaseRow(rows, plant.name, expectedQty, expectedUnitPrice, expectedTotalPrice);
     });
   },
@@ -242,8 +253,13 @@ Given(
   "the signed-in UI client has made {int} sequential purchases of {string} with quantities 1 to 11",
   (count: number, plantAlias: string) => {
     const plant = world.requirePlant(plantAlias);
+    let previousTime = -Infinity;
     for (let qty = 1; qty <= count; qty += 1) {
-      world.seedPurchase(world.client.token, plant.id, qty, `Seed purchase qty ${qty}`);
+      world.seedPurchase(world.client.token, plant.id, qty, `Seed purchase qty ${qty}`).then((purchase) => {
+        const time = Date.parse(purchase.purchaseDate ?? "");
+        expect(time, `Purchase #${qty} must have a later timestamp`).to.be.greaterThan(previousTime);
+        previousTime = time;
+      });
     }
   },
 );
@@ -277,12 +293,15 @@ Then(
 );
 
 Then(
-  "My Purchases displays {int} rows ordered by quantity {string} with an ascending sort indicator",
-  (expectedCount: number, expectedOrder: string) => {
-    const expectedQuantities = expectedOrder.split(", ");
+  "My Purchases shows these rows in order with an ascending quantity indicator:",
+  (table: DataTable) => {
+    const expected = table.hashes().map(({ plant, quantity }) => ({
+      plantName: world.requirePlant(plant).name,
+      quantity,
+    }));
     return myPurchasesPage.readRows().then((rows) => {
-      expect(rows.length, "row count").to.equal(expectedCount);
-      expect(rows.map((r) => r.quantity), "sorted quantities").to.deep.equal(expectedQuantities);
+      const actual = rows.map(({ plantName, quantity }) => ({ plantName, quantity }));
+      expect(actual, "Purchases sorted by quantity").to.deep.equal(expected);
       return myPurchasesPage.readQuantitySortDirection().then((sortState) => {
         expect(sortState.toLowerCase(), "ascending sort indicator").to.satisfy(
           (value: string) => value.includes("asc") || value.includes("↑"),

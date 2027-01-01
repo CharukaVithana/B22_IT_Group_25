@@ -76,6 +76,10 @@ Feature: Client plant purchase validation and buy-info via API
 
   @TC-PUR-API-010 @known-bug @BUG_008
   Scenario: Return an empty purchase history when the client has no purchases
+    Given a second authenticated client for purchase API tests
+    And the following client purchases exist:
+      | client | plant | price | stock | quantity |
+      | second | Mint  | 180   | 5     | 1        |
     When the client requests their purchase history
     Then the purchase API response status is 200 and success is true
     And the purchase history is empty with totalElements 0

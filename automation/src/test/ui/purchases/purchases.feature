@@ -87,17 +87,20 @@ Feature: Client Buy Plant page via UI
     And the client attempts confirmation on Buy Plant without refreshing
     Then Buy Plant remains open with error "Only 2 items available in stock" and refreshed stock "2"
 
-  @TC-PUR-UI-009
+  @TC-PUR-UI-009 @known-bug @BUG_008
   Scenario: Confirm purchase and display success message and new row on My Purchases
-    Given a UI purchase test plant "Fern" priced at 180 with stock 4
+    Given another client has 1 purchase of "Mint"
+    And a UI purchase test plant "Fern" priced at 180 with stock 4
     When the client opens Buy Plant from the seeded plant details page
-    And the client attempts confirmation on Buy Plant without refreshing
+    Then Buy Plant displays the seeded plant name, unit price "180.00", stock "4", quantity "1", and total "180.00"
+    When the client attempts confirmation on Buy Plant without refreshing
     Then the browser navigates to "/client/purchases"
     And My Purchases displays success message "Purchase completed successfully."
-    And My Purchases lists the seeded plant with quantity "1", unit price "180.00", and total price "180.00"
+    And My Purchases lists only the seeded plant with quantity "1", unit price "180.00", and total price "180.00"
 
   @TC-PUR-UI-011 @known-bug @BUG_008
   Scenario: Show empty history message and Browse plants button when client has no purchases
+    Given another client has 1 purchase of "Mint"
     When the client opens My Purchases
     Then My Purchases shows empty message "You have not made any purchases yet." and a Browse plants link
     When the client clicks Browse plants on My Purchases
@@ -112,18 +115,24 @@ Feature: Client Buy Plant page via UI
 
   @TC-PUR-UI-013 @known-bug @BUG_008
   Scenario: Sort My Purchases by quantity ascending when clicking the Quantity header
-    Given the signed-in UI client has purchased the following plants:
+    Given another client has 3 purchases of "Mint"
+    And the signed-in UI client has purchased the following plants:
       | plant | price | stock | quantity |
       | Aloe  | 180   | 10    | 3        |
       | Fern  | 180   | 10    | 1        |
       | Palm  | 180   | 10    | 2        |
     When the client opens My Purchases
     And the client sorts My Purchases by Quantity ascending
-    Then My Purchases displays 3 rows ordered by quantity "1, 2, 3" with an ascending sort indicator
+    Then My Purchases shows these rows in order with an ascending quantity indicator:
+      | plant | quantity |
+      | Fern  | 1        |
+      | Palm  | 2        |
+      | Aloe  | 3        |
 
   @TC-PUR-UI-015 @known-bug @BUG_008
   Scenario: Paginate My Purchases across pages without duplicate records
-    Given a UI purchase test plant "Fern" priced at 180 with stock 100
+    Given another client has 3 purchases of "Mint"
+    And a UI purchase test plant "Fern" priced at 180 with stock 100
     And the signed-in UI client has made 11 sequential purchases of "Fern" with quantities 1 to 11
     When the client opens My Purchases
     Then My Purchases page 1 shows summary "Showing 1–10 of 11 purchases" and quantities "11, 10, 9, 8, 7, 6, 5, 4, 3, 2"
