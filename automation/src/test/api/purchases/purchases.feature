@@ -42,6 +42,7 @@ Feature: Client plant purchase validation and buy-info via API
     Examples:
       | stock | quantity | error                           |
       | 8     | 0        | Quantity must be greater than 0 |
+      | 8     | -1       | Quantity must be greater than 0 |
 
     @TC-PUR-API-006
     Examples:
@@ -82,20 +83,20 @@ Feature: Client plant purchase validation and buy-info via API
   @TC-PUR-API-011 @known-bug @BUG_008
   Scenario: Isolate purchase history so each client sees only their own purchases
     Given a second authenticated client for purchase API tests
-    And a purchase test plant "Aloe" priced at 180 with stock 5
-    And a purchase test plant "Fern" priced at 200 with stock 5
-    And the primary client has purchased 1 unit of "Aloe"
-    And the second client has purchased 1 unit of "Fern"
+    And the following client purchases exist:
+      | client  | plant | price | stock | quantity |
+      | primary | Aloe  | 180   | 5     | 1        |
+      | second  | Fern  | 200   | 5     | 1        |
     When both clients request their purchase histories
     Then the primary client history contains only their Aloe purchase ID
     And the second client history contains only their Fern purchase ID
 
   @TC-PUR-API-012
   Scenario: List client purchases newest first by default
-    Given a purchase test plant "Aloe" priced at 180 with stock 5
-    And a purchase test plant "Fern" priced at 200 with stock 5
-    And the primary client has purchased 1 unit of "Aloe"
-    And the primary client has purchased 1 unit of "Fern"
+    Given the following client purchases exist:
+      | client  | plant | price | stock | quantity |
+      | primary | Aloe  | 180   | 5     | 1        |
+      | primary | Fern  | 200   | 5     | 1        |
     When the client requests their purchase history
     Then the purchase API response status is 200 and success is true
     And the purchase history lists "Fern" before "Aloe" in descending date order

@@ -1,4 +1,4 @@
-import { Before, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
+import { Before, DataTable, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
 import {
   AdminSaleRecord,
   BuyInfo,
@@ -122,6 +122,36 @@ Then("the seeded plant still has {int} units in stock", (expectedStock: number) 
 
 Given("a second authenticated client for purchase API tests", () => {
   return world.createSecondAuthenticatedClient();
+});
+
+Given("the following client purchases exist:", (table: DataTable) => {
+  for (const row of table.hashes()) {
+    const plantName = row.plant;
+    const price = Number(row.price);
+    const stock = Number(row.stock);
+    const quantity = Number(row.quantity);
+    const isSecond = row.client === "second";
+    world.seedPlant(plantName, price, stock).then((seeded) => {
+      const token = isSecond ? world.secondClient!.token : world.client.token;
+      return loadPurchasePayload("purchase-plant.json", {
+        plantId: seeded.id,
+        quantity,
+      }).then((payload) =>
+        createPurchase(token, payload).then((res) => {
+          expect(res.status, `Seed ${row.client} purchase of ${plantName}`).to.equal(201);
+          const id = res.body.data?.id as number;
+          expect(id, "Seeded purchase ID").to.be.a("number");
+          world.trackSale(id);
+          if (isSecond) {
+            world.clientBPurchaseId = id;
+          } else {
+            world.createdPurchaseIds.push(id);
+            world.clientAPurchaseId = id;
+          }
+        }),
+      );
+    });
+  }
 });
 
 Given(

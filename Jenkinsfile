@@ -50,13 +50,15 @@ pipeline {
                         --entrypoint sh cypress/included:13.17.0 -ec '
                             npm ci --no-audit --no-fund
                             npm run typecheck
+                            status=0
                             for suite in api ui; do
                                 if find "src/test/$suite" -name "*.feature" | grep -q .; then
-                                    npm run "test:$suite"
+                                    npm run "test:$suite" || status=1
                                 else
                                     echo "Skipping $suite suite (no feature files yet)"
                                 fi
                             done
+                            exit $status
                         '
                 '''
             }

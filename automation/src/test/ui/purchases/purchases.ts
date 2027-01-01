@@ -43,7 +43,7 @@ When("the client visits Buy Plant directly for the seeded plant", () => {
   buyPlantPage.visitDirect(world.plant!.id);
 });
 
-When("the client visits Buy Plant directly for nonexistent plant ID {int}", (plantId: number) => {
+When("the client visits Buy Plant directly for invalid plant ID {string}", (plantId: string) => {
   buyPlantPage.visitDirect(plantId, true);
 });
 
