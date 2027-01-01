@@ -177,7 +177,7 @@ Then(
 );
 
 Then("My Purchases displays success message {string}", (expectedMessage: string) => {
-  myPurchasesPage.waitForLoaded();
+  myPurchasesPage.waitUntilLoaded();
   return myPurchasesPage.readPageAlert().then((alertText) => {
     expect(alertText, "page alert").to.contain(expectedMessage);
   });

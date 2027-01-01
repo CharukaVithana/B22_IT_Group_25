@@ -17,10 +17,10 @@ export class MyPurchasesPage {
 
   visit(): void {
     cy.visit(this.path);
-    this.waitForLoaded();
+    this.waitUntilLoaded();
   }
 
-  waitForLoaded(): void {
+  waitUntilLoaded(): void {
     cy.location("pathname").should("equal", this.path);
     cy.get(this.tableBody).should("be.visible");
     cy.get(this.tableBody).should("not.contain.text", "Loading…");
@@ -55,7 +55,7 @@ export class MyPurchasesPage {
 
   clickQuantitySort(): void {
     cy.get(this.quantityHeader).should("be.visible").click();
-    this.waitForLoaded();
+    this.waitUntilLoaded();
   }
 
   readQuantitySortDirection(): Cypress.Chainable<string> {
@@ -66,7 +66,7 @@ export class MyPurchasesPage {
 
   clickNextPage(): void {
     cy.get(this.pagination).contains("button", "Next").should("be.visible").click();
-    this.waitForLoaded();
+    this.waitUntilLoaded();
   }
 
   readEmptyState(): Cypress.Chainable<{

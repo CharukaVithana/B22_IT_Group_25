@@ -1,12 +1,10 @@
-import { login, request } from "./categories.client";
+import { AuthClient } from "./auth.client";
+import { ApiEnvelope, login, request } from "./http.client";
 import { JsonPrimitive, loadPayload } from "./payload-loader";
 
-export interface ApiEnvelope<T> {
-  success: boolean;
-  message: string;
-  data?: T;
-  errors?: Record<string, string>;
-}
+export type { ApiEnvelope };
+
+const authClient = new AuthClient();
 
 export interface BuyInfo {
   plantId?: number;
@@ -60,13 +58,10 @@ export function loginClientAccount(
   username: string,
   password: string,
 ): Cypress.Chainable<string> {
-  return request("POST", "/api/client/public/auth/login", undefined, {
-    username,
-    password,
-  }).then(({ status, body }) => {
+  return authClient.loginClient(username, password).then(({ status, body }) => {
     expect(status, "Client login status").to.equal(200);
     expect(body?.data?.token, "Client login token").to.be.a("string").and.not.be.empty;
-    return body.data.token as string;
+    return body.data!.token;
   });
 }
 
@@ -82,6 +77,25 @@ export function createPurchase(
   payload: PurchaseRequestPayload,
 ): Cypress.Chainable<Cypress.Response<ApiEnvelope<PurchaseRecord>>> {
   return request("POST", "/api/client/purchases", token, payload);
+}
+
+export function createPurchaseRaw(
+  token: string | undefined,
+  rawBody: string,
+  contentType = "application/json",
+): Cypress.Chainable<Cypress.Response<ApiEnvelope<unknown>>> {
+  const headers: Record<string, string> = { "Content-Type": contentType };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return cy.request({
+    method: "POST",
+    url: "/api/client/purchases",
+    headers,
+    body: rawBody,
+    failOnStatusCode: false,
+    log: false,
+  });
 }
 
 export function listPurchases(
@@ -103,10 +117,10 @@ export function updatePlantPrice(
   plant: { id: number; name: string; categoryId: number; quantity: number },
   newPrice: number,
 ): Cypress.Chainable<Cypress.Response<ApiEnvelope<unknown>>> {
-  return request("PUT", `/api/admin/plants/${plant.id}`, adminToken, {
+  return loadPayload("plants/plant-payload.json", {
     name: plant.name,
     categoryId: plant.categoryId,
     price: newPrice,
     quantity: plant.quantity,
-  });
+  }).then((body) => request("PUT", `/api/admin/plants/${plant.id}`, adminToken, body));
 }

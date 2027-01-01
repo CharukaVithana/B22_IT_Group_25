@@ -3,6 +3,7 @@ import {
   AdminSaleRecord,
   BuyInfo,
   createPurchase,
+  createPurchaseRaw,
   getBuyInfo,
   listAdminSales,
   listPurchases,
@@ -411,5 +412,49 @@ Then(
     expect(purchaseHistory.content[0].id, "original purchase ID").to.equal(world.clientAPurchaseId);
     expect(purchaseHistory.content[0].unitPrice, "retained unitPrice").to.equal(expectedUnitPrice);
     expect(purchaseHistory.content[0].totalPrice, "retained totalPrice").to.equal(expectedTotalPrice);
+  },
+);
+
+When(/^the client submits a raw purchase with quantity (.+)$/, (rawQuantity: string) => {
+  expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+  const rawBody = `{"plantId":${world.plant!.id},"quantity":${rawQuantity}}`;
+  return createPurchaseRaw(world.client.token, rawBody).then((res) => {
+    world.response = res;
+  });
+});
+
+When(
+  "the client requests purchase history with query {string} set to {string}",
+  (param: string, value: string) => {
+    return listPurchases(world.client.token, { [param]: value }).then((res) => {
+      world.response = res;
+    });
+  },
+);
+
+When(
+  "a {string} submits a raw purchase body {string} with Content-Type {string}",
+  (role: string, bodyType: string, contentType: string) => {
+    expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+    const rawBody =
+      bodyType === "malformed"
+        ? `{"plantId":${world.plant!.id},"quantity":`
+        : JSON.stringify({ plantId: world.plant!.id, quantity: 1 });
+
+    if (role === "Guest") {
+      return createPurchaseRaw(undefined, rawBody, contentType).then((res) => {
+        world.response = res;
+      });
+    }
+    if (role === "Admin") {
+      return world.ensureAdminToken().then((adminToken) =>
+        createPurchaseRaw(adminToken, rawBody, contentType).then((res) => {
+          world.response = res;
+        }),
+      );
+    }
+    return createPurchaseRaw(world.client.token, rawBody, contentType).then((res) => {
+      world.response = res;
+    });
   },
 );
