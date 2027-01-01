@@ -86,7 +86,7 @@ if (jenkins.getItem(jobName) == null) {
     definition.setLightweight(true)
     job.setDefinition(definition)
     job.save()
-    println "Created pipeline job '${jobName}' pointing to ${repoUrl} (${branchName})"
+    println "Created pipeline job '" + jobName + "' pointing to " + repoUrl + " (" + branchName + ")"
 }
 EOF
 
