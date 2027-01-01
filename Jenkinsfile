@@ -50,14 +50,22 @@ pipeline {
                         --entrypoint sh cypress/included:13.17.0 -ec '
                             npm ci --no-audit --no-fund
                             npm run typecheck
+                            rm -rf reports cypress/screenshots
+                            mkdir -p reports/junit reports/cucumber
                             status=0
                             for suite in api ui; do
                                 if find "src/test/$suite" -name "*.feature" | grep -q .; then
-                                    npm run "test:$suite" || status=1
+                                    npm run "test:$suite" -- \
+                                        --reporter junit \
+                                        --reporter-options "mochaFile=reports/junit/results-${suite}-[hash].xml,toConsole=false" \
+                                        --env "htmlEnabled=true,htmlOutput=reports/cucumber/${suite}.html,messagesEnabled=true,messagesOutput=reports/cucumber/messages-${suite}.ndjson" || status=1
                                 else
                                     echo "Skipping $suite suite (no feature files yet)"
                                 fi
                             done
+                            if ls reports/cucumber/messages-*.ndjson >/dev/null 2>&1; then
+                                npx cucumber-merge-messages reports/cucumber/messages-*.ndjson | npx cucumber-html-formatter > reports/cucumber/index.html
+                            fi
                             exit $status
                         '
                 '''
@@ -67,7 +75,18 @@ pipeline {
 
     post {
         always {
-            archiveArtifacts artifacts: 'automation/cypress/screenshots/**',
+            junit allowEmptyResults: true,
+                  testResults: 'automation/reports/junit/*.xml'
+            publishHTML(target: [
+                allowMissing         : true,
+                alwaysLinkToLastBuild: true,
+                keepAll              : true,
+                reportDir            : 'automation/reports/cucumber',
+                reportFiles          : 'index.html,api.html,ui.html',
+                reportTitles         : 'Full Report,API Suite,UI Suite',
+                reportName           : 'Cucumber Test Report'
+            ])
+            archiveArtifacts artifacts: 'automation/cypress/screenshots/**,automation/reports/cucumber/*.html',
                              allowEmptyArchive: true
             sh 'docker compose -f docker-compose.test.yml down -v || true'
         }

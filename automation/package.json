@@ -15,7 +15,15 @@
     "stepDefinitions": [
       "src/test/common/**/*.ts",
       "src/test/[filepath].ts"
-    ]
+    ],
+    "html": {
+      "enabled": true,
+      "output": "reports/cucumber/cucumber-report.html"
+    },
+    "messages": {
+      "enabled": true,
+      "output": "reports/cucumber/messages.ndjson"
+    }
   },
   "devDependencies": {
     "@badeball/cypress-cucumber-preprocessor": "21.0.3",

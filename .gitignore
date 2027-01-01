@@ -24,5 +24,6 @@ automation/node_modules/
 automation/cypress/screenshots/
 automation/cypress/videos/
 automation/cypress/downloads/
+automation/reports/
 automation/cypress.env.json
 automation/*.tsbuildinfo
