@@ -12,7 +12,6 @@ export class BuyPlantPage {
   private readonly notFoundCard = '[data-testid="plant-not-found"]';
   private readonly notFoundMessage = '[data-testid="not-found-message"]';
   private readonly backToCatalogLink = '[data-testid="back-to-catalog"]';
-  private readonly pageAlert = '[data-testid="page-alert"]';
   private readonly detailBuyButton = '[data-testid="buy-button"]';
 
   openFromPlantDetails(plantId: number): void {
@@ -59,7 +58,6 @@ export class BuyPlantPage {
     availableStock: string;
     quantity: string;
     totalPrice: string;
-    confirmDisabled: boolean;
   }> {
     return cy.get(this.buyCard).should("be.visible").then(($card) => ({
       plantName: $card.find(this.plantName).text().trim(),
@@ -67,7 +65,6 @@ export class BuyPlantPage {
       availableStock: $card.find(this.availableStock).text().trim(),
       quantity: String($card.find(this.quantityInput).val() ?? ""),
       totalPrice: $card.find(this.totalPrice).text().trim(),
-      confirmDisabled: $card.find(this.confirmButton).is(":disabled"),
     }));
   }
 
@@ -106,10 +103,6 @@ export class BuyPlantPage {
       message: $card.find(this.notFoundMessage).text().trim(),
       backToCatalogVisible: $card.find(this.backToCatalogLink).is(":visible"),
     }));
-  }
-
-  readPageAlert(): Cypress.Chainable<string> {
-    return cy.get(this.pageAlert).then(($el) => $el.text().trim());
   }
 
   currentPathname(): Cypress.Chainable<string> {

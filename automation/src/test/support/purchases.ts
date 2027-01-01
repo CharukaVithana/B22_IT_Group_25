@@ -1,7 +1,10 @@
 import { ApiEnvelope, request } from "../../main/api/http.client";
 import {
+  createPurchase,
+  loadPurchasePayload,
   loginAdmin,
   loginClientAccount,
+  PurchaseRecord,
 } from "../../main/api/purchases.client";
 
 export interface SeededPlant {
@@ -120,6 +123,30 @@ export class PurchaseWorld {
             return seeded;
           });
         });
+      }),
+    );
+  }
+
+  requirePlant(alias?: string): SeededPlant {
+    const plant = alias ? this.plants.get(alias) : this.plant;
+    expect(plant, alias ? `Seeded plant ${alias}` : "Seeded plant must exist").to.not.be.undefined;
+    return plant!;
+  }
+
+  seedPurchase(
+    token: string,
+    plantId: number,
+    quantity: number,
+    label: string,
+  ): Cypress.Chainable<PurchaseRecord> {
+    return loadPurchasePayload("purchase-plant.json", { plantId, quantity }).then((payload) =>
+      createPurchase(token, payload).then((res) => {
+        expect(res.status, label).to.equal(201);
+        const created = res.body.data;
+        expect(created, `${label} data`).to.be.an("object");
+        expect(created!.id, `${label} ID`).to.be.a("number");
+        this.trackSale(created!.id);
+        return created!;
       }),
     );
   }

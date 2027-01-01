@@ -27,10 +27,6 @@ export class MyPurchasesPage {
     cy.get(this.tableBody).should("not.contain.text", "Loading…");
   }
 
-  readBodyText(): Cypress.Chainable<string> {
-    return cy.get(this.tableBody).should("be.visible").then(($el) => $el.text().trim());
-  }
-
   readPageAlert(): Cypress.Chainable<string> {
     return cy.get(this.pageAlert).then(($el) => $el.text().trim());
   }
