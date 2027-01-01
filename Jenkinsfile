@@ -50,6 +50,7 @@ pipeline {
                         --entrypoint sh cypress/included:13.17.0 -ec '
                             npm ci --no-audit --no-fund
                             npm run typecheck
+                            npm run report:clean
                             status=0
                             for suite in api ui; do
                                 if find "src/test/$suite" -name "*.feature" | grep -q .; then
@@ -68,6 +69,16 @@ pipeline {
     post {
         always {
             archiveArtifacts artifacts: 'automation/cypress/screenshots/**',
+                             allowEmptyArchive: true
+            sh '''
+                docker run --rm \
+                    -u "$(id -u):$(id -g)" \
+                    -e HOME=/tmp \
+                    -v "${HOST_WORKSPACE}/automation:/e2e" \
+                    -w /e2e \
+                    node:24 npm run report || true
+            '''
+            archiveArtifacts artifacts: 'automation/allure-report/index.html',
                              allowEmptyArchive: true
             sh 'docker compose -f docker-compose.test.yml down -v || true'
         }

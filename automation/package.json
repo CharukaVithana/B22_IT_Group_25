@@ -9,7 +9,9 @@
     "test:regression": "cypress run --env TAGS=\"not @known-bug\"",
     "test:known-bugs": "cypress run --env TAGS=\"@known-bug\"",
     "open": "cypress open",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "report": "npx --yes allure@3.34.1 awesome --single-file --output allure-report allure-results",
+    "report:clean": "node -e \"['allure-results','allure-report'].forEach(d=>fs.rmSync(d,{recursive:true,force:true}))\""
   },
   "cypress-cucumber-preprocessor": {
     "stepDefinitions": [
@@ -21,7 +23,9 @@
     "@badeball/cypress-cucumber-preprocessor": "21.0.3",
     "@bahmutov/cypress-esbuild-preprocessor": "2.2.2",
     "@types/node": "26.6.12",
+    "allure-cypress": "3.17.0",
     "cypress": "13.17.0",
+    "cypress-on-fix": "1.1.0",
     "esbuild": "0.23.1",
     "typescript": "5.9.3"
   }
