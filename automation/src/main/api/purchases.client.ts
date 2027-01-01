@@ -84,17 +84,8 @@ export function createPurchaseRaw(
   rawBody: string,
   contentType = "application/json",
 ): Cypress.Chainable<Cypress.Response<ApiEnvelope<unknown>>> {
-  const headers: Record<string, string> = { "Content-Type": contentType };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  return cy.request({
-    method: "POST",
-    url: "/api/client/purchases",
-    headers,
-    body: rawBody,
-    failOnStatusCode: false,
-    log: false,
+  return request("POST", "/api/client/purchases", token, rawBody, undefined, {
+    "Content-Type": contentType,
   });
 }
 
