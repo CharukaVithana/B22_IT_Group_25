@@ -14,6 +14,7 @@ export class MyPurchasesPage {
   private readonly pagination = '[data-testid="pagination"]';
   private readonly quantityHeader = 'th[data-sort="quantity"]';
   private readonly browsePlantsLink = 'a[href="/client/plants"]';
+  private readonly emptyMessage = '[data-testid="purchases-empty"]';
 
   visit(): void {
     cy.visit(this.path);
@@ -84,5 +85,19 @@ export class MyPurchasesPage {
 
   clickBrowsePlants(): void {
     cy.get(this.tableBody).find(this.browsePlantsLink).should("be.visible").click();
+  }
+
+  readCellText(
+    plantName: string,
+    column: "quantity" | "unit-price" | "total" | "date",
+  ): Cypress.Chainable<string> {
+    return cy
+      .contains(`${this.tableBody} tr`, plantName)
+      .find(`.purchase-${column}`)
+      .then(($cell) => $cell.text().trim());
+  }
+
+  readEmptyMessageExists(): Cypress.Chainable<boolean> {
+    return cy.get("body").then(($body) => $body.find(this.emptyMessage).length > 0);
   }
 }
