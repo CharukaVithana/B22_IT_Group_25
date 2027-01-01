@@ -8,6 +8,8 @@ const card = (name: string) =>
 
 export const catalog = {
   visit: () => cy.visit(catalogPath),
+  title: () => field("page-title"),
+  readTitleText: () => field("page-title").then(($title) => $title.text().trim()),
   cards: () => cy.get('[data-testid="plant-grid"] .plant-card'),
   card,
   loginLink: () => cy.get('a[href="/client/login"]'),

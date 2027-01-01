@@ -2,5 +2,6 @@
 import './commands';
 
 afterEach(() => {
+  cy.cleanupCreatedFixtures();
   cy.deactivateCreatedAccounts();
 });

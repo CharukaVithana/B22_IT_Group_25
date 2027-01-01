@@ -6,6 +6,8 @@
     "test": "cypress run",
     "test:api": "cypress run --spec \"src/test/api/**/*.feature\"",
     "test:ui": "cypress run --spec \"src/test/ui/**/*.feature\"",
+    "test:regression": "cypress run --env TAGS=\"not @known-bug\"",
+    "test:known-bugs": "cypress run --env TAGS=\"@known-bug\"",
     "open": "cypress open",
     "typecheck": "tsc --noEmit"
   },
