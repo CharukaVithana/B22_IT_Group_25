@@ -41,18 +41,6 @@ The regression command excludes `@known-bug` scenarios; the known-bug command ru
 
 Place each feature beside a TypeScript step file with the same basename, for example `src/test/api/categories/category-management.feature` and `src/test/api/categories/category-management.ts`. The Cucumber preprocessor discovers the matching steps for that feature automatically. Import Given, When and Then from `@badeball/cypress-cucumber-preprocessor`. Tag each scenario with its workbook ID, use clients or Page Objects for interactions, and keep scenario assertions in the steps. Each module owner can add their directory when their first feature is ready.
 
-## Member 1 category tests
+## Member guides and Jenkins
 
-See the [Akith's README](README-akith.md) for the database setup and commands to run the Category Management API and UI suites separately.
-
-## Member 5 plant catalog UI tests
-
-See [Charuka's README](README-charuka.md) for the catalog fixture, workbook references, and commands to run Member 5's UI cases separately.
-
-TC-CCD-UI-008 currently detects BUG_018: Basil Pot is shown as in stock even though its API stock status is out of stock. The case should pass after the application bug is fixed.
-
-## Client registration and account management
-
-The client account scenarios are in `src/test/api/clients/client-management.feature` and `src/test/ui/clients/client-management.feature`. They cover the assigned `TC-CRAUM-API-01` through `TC-CRAUM-API-15` and `TC-CRAUM-UI-01` through `TC-CRAUM-UI-15` cases.
-
-The API suite contains the 15 assigned case IDs and reported-bug scenarios tagged with their bug IDs. Bug reproductions are not counted as additional assigned case-sheet coverage. The shared cleanup removes test purchases, plants and categories in dependency order, then deactivates created accounts.
+See the [member run index](../README.md#run-a-members-tests) for suite-specific fixtures and commands. See [Run in Jenkins](../README.md#run-in-jenkins) for the group build. Prepare each suite's fixture before running it.

@@ -1,41 +1,28 @@
-# Member 1 Category Management tests
+# Akith's Admin Category Management tests
 
-These Cypress and Cucumber tests cover Admin Category Management for Member 1 (224027R). The scenario tags match the test-case IDs in the Task 3 workbook.
+Student index: `224027R`. Run Cypress with the Cucumber feature for the layer you want to test.
 
-| Suite | Test cases                                | Feature file                                                                   |
-| ----- | ----------------------------------------- | ------------------------------------------------------------------------------ |
-| API   | `TC-CAT-API-001` through `TC-CAT-API-015` | [Category Management API](src/test/api/categories/category-management.feature) |
-| UI    | `TC-CAT-UI-001` through `TC-CAT-UI-015`   | [Category Management UI](src/test/ui/categories/category-management.feature)   |
+## Prepare the database
 
-## Before running
+Use a dedicated MySQL test database with zero categories and active seeded Admin and Client accounts. The scenarios create their own fixtures.
 
-1. Use Node.js 22. From the repository root, open the automation directory and install the dependencies.
+Follow the [shared app startup instructions](README.md#start-the-qa-training-app), then open a separate PowerShell terminal at the repository root. Use Node.js 22.
 
-   ```powershell
-   Set-Location -LiteralPath '.\automation'
-   npm ci
-   ```
-
-2. Start `app/qa-training-app.jar` in a separate terminal. Point its datasource at a dedicated MySQL test database that starts with zero categories and has an active Admin and Client account. The UI suite checks the starting category count, and the pagination scenarios generate their own exact totals.
-3. In the automation terminal, set the URL to the running app and check that it is ready. Use the same port the JAR reports at startup.
-
-   ```powershell
-   $env:CYPRESS_BASE_URL = 'http://localhost:8080'
-   Invoke-RestMethod "$env:CYPRESS_BASE_URL/api/health"
-   ```
-
-## Run only Member 1's tests
-
-Run these commands from `automation/`. If using the same test database for both suites, run them sequentially.
+## Run the cases
 
 ```powershell
-# API only
+Set-Location -LiteralPath '.\automation'
+npm ci
+$env:CYPRESS_BASE_URL = 'http://localhost:8080'
+Invoke-RestMethod "$env:CYPRESS_BASE_URL/api/health"
+
+# API
 npx cypress run --spec "src/test/api/categories/category-management.feature"
 
-# UI only
+# UI
 npx cypress run --spec "src/test/ui/categories/category-management.feature"
 ```
 
-Each command selects one feature, so the UI command excludes Member 5's Plant Catalog suite. Compare Cypress results with the workbook using the scenario IDs above.
+Set `CYPRESS_BASE_URL` to the running app's URL. Run the two commands sequentially when they share a database. To omit tagged defect reproductions from a run, append `--env "TAGS=not @known-bug"`. To run one case, use its workbook tag in `TAGS`.
 
-If you use custom test accounts, set `CYPRESS_ADMIN_USERNAME`, `CYPRESS_ADMIN_PASSWORD`, `CYPRESS_CLIENT_USERNAME`, and `CYPRESS_CLIENT_PASSWORD` in the automation terminal before running the suites.
+See the [Jenkins guide](../README.md#run-in-jenkins) for the group pipeline. Use these Cypress commands to run only your features.
