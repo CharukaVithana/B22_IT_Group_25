@@ -42,4 +42,4 @@ TC-CCD-UI-008 currently detects BUG_018: Basil Pot is shown as in stock even tho
 
 The client account scenarios are in `src/test/api/clients/client-management.feature` and `src/test/ui/clients/client-management.feature`. They cover the assigned `TC-CRAUM-API-01` through `TC-CRAUM-API-15` and `TC-CRAUM-UI-01` through `TC-CRAUM-UI-15` cases.
 
-Supplementary scenarios without an ID in the reviewed case sheet remain executable but are not counted as assigned case coverage. Reported defects retain their `@known-bug` and bug-ID tags. The shared cleanup removes test purchases, plants and categories in dependency order, then deactivates created accounts.
+The API suite contains the 15 assigned case IDs and reported-bug scenarios tagged with their bug IDs. Bug reproductions are not counted as additional assigned case-sheet coverage. The shared cleanup removes test purchases, plants and categories in dependency order, then deactivates created accounts.

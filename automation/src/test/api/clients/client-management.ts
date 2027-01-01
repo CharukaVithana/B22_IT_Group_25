@@ -152,32 +152,10 @@ When("the client logs in to the Client App", () => {
   });
 });
 
-When("the client logs in to the Client App with the username in upper case", () => {
-  const client = currentClient();
-  return auth.loginClient(client.username.toUpperCase(), client.password).then((response) => {
-    world.clientToken = response.body.data?.token;
-    saveResponse(response);
-  });
-});
-
-When("the client logs in to the Client App with the password {string}", (password: string) => {
-  const client = currentClient();
-  return auth.loginClient(client.username, password).then((response) => {
-    world.clientToken = response.body.data?.token;
-    saveResponse(response);
-  });
-});
-
 When("the client logs in to the Admin App", () => {
   const client = currentClient();
   return auth.loginAdmin(client.username, client.password).then(saveResponse);
 });
-
-When(
-  "a guest logs in to the Client App with username {string} and password {string}",
-  (username: string, password: string) =>
-    auth.loginClient(username, password).then(saveResponse),
-);
 
 When("the client requests their account details", () =>
   auth.accountDetails(currentClientToken()).then(saveResponse),
@@ -186,8 +164,6 @@ When("the client requests their account details", () =>
 When("the client requests the user list", () =>
   users.list(currentClientToken()).then(saveResponse),
 );
-
-When("a guest requests the user list", () => users.list().then(saveResponse));
 
 When("the admin lists the users with status {string}", (status: string) =>
   users.list(currentAdminToken(), { status, size: 100 }).then(saveResponse),
