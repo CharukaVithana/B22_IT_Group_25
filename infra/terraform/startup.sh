@@ -47,12 +47,53 @@ fi
 
 DOCKER_GID=$(getent group docker | cut -d: -f3 || echo 999)
 
-echo "[startup] Writing Jenkins Docker Compose stack..."
-mkdir -p /opt/jenkins
+echo "[startup] Writing Jenkins Dockerfile, Groovy init, and Docker Compose stack..."
+mkdir -p /opt/jenkins/init.groovy.d
+
+cat <<'EOF' > /opt/jenkins/Dockerfile
+FROM jenkins/jenkins:lts-jdk21
+
+RUN jenkins-plugin-cli --plugins \
+    workflow-aggregator \
+    git \
+    pipeline-stage-view \
+    timestamper
+
+COPY init.groovy.d/ /usr/share/jenkins/ref/init.groovy.d/
+EOF
+
+cat <<'EOF' > /opt/jenkins/init.groovy.d/create-pipeline.groovy
+import jenkins.model.Jenkins
+import org.jenkinsci.plugins.workflow.job.WorkflowJob
+import org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition
+import hudson.plugins.git.GitSCM
+import hudson.plugins.git.BranchSpec
+import hudson.plugins.git.UserRemoteConfig
+
+def jenkins = Jenkins.get()
+def jobName = "B22_IT_Group_25"
+def repoUrl = "https://github.com/CharukaVithana/B22_IT_Group_25.git"
+def branchName = "*/main"
+
+if (jenkins.getItem(jobName) == null) {
+    def job = jenkins.createProject(WorkflowJob, jobName)
+    def scm = new GitSCM(
+        [new UserRemoteConfig(repoUrl, null, null, null)],
+        [new BranchSpec(branchName)],
+        null, null, []
+    )
+    def definition = new CpsScmFlowDefinition(scm, "Jenkinsfile")
+    definition.setLightweight(true)
+    job.setDefinition(definition)
+    job.save()
+    println "Created pipeline job '${jobName}' pointing to ${repoUrl} (${branchName})"
+}
+EOF
+
 cat <<EOF > /opt/jenkins/docker-compose.yml
 services:
   jenkins:
-    image: jenkins/jenkins:lts-jdk21
+    build: .
     container_name: jenkins
     restart: unless-stopped
     user: "1000:$DOCKER_GID"
@@ -68,7 +109,7 @@ services:
       - JAVA_OPTS=-Xmx2048m -Djenkins.install.runSetupWizard=true
 EOF
 
-docker compose -f /opt/jenkins/docker-compose.yml up -d
+docker compose -f /opt/jenkins/docker-compose.yml up -d --build
 
 if [ -n "$TAILSCALE_SECRET_ID" ]; then
   echo "[startup] Configuring Tailscale Funnel (itqa-g25-jenkins)..."
