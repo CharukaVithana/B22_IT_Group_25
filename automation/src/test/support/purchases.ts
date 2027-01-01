@@ -1,6 +1,7 @@
 import { ApiEnvelope, request } from "../../main/api/http.client";
 import {
   createPurchase,
+  listAdminSales,
   loadPurchasePayload,
   loginAdmin,
   loginClientAccount,
@@ -173,39 +174,34 @@ export class PurchaseWorld {
     }
     const token = this.adminToken;
 
-    const deleteInReverse = (ids: number[], basePath: string, allowedStatuses: number[]) => {
+    // A browser purchase can succeed before a failing step records its sale ID.
+    for (const buyer of [this.client, this.secondClient]) {
+      if (!buyer) continue;
+      listAdminSales(token, { customerType: "CLIENT", search: buyer.username, size: 100 }).then((res) => {
+        expect(res.status, "Find sales for cleanup").to.equal(200);
+        const sales = res.body.data!.content;
+        for (const sale of sales) {
+          if (sale.customer === buyer.username && !this.ownedSaleIds.includes(sale.id)) {
+            this.ownedSaleIds.push(sale.id);
+          }
+        }
+      });
+    }
+
+    const deleteInReverse = (ids: number[], basePath: string) => {
       for (const id of [...ids].reverse()) {
         request("DELETE", `${basePath}/${id}`, token).then((res) => {
-          expect(allowedStatuses).to.include(res.status);
+          expect(res.status, `Cleanup ${basePath}/${id}`).to.be.oneOf([200, 404]);
         });
       }
     };
 
-    const deleteTrackedAndRemaining = () => {
-      deleteInReverse(this.ownedSaleIds, "/api/admin/sales", [200, 404]);
-      deleteInReverse(this.ownedPlantIds, "/api/admin/plants", [200, 404, 409]);
-      deleteInReverse(this.ownedSubCategoryIds, "/api/admin/categories", [200, 404, 409]);
-      deleteInReverse(this.ownedMainCategoryIds, "/api/admin/categories", [200, 404, 409]);
-    };
-
-    if (this.client?.username) {
-      request<{ content?: Array<{ id: number; customer: string }> }>(
-        "GET",
-        "/api/admin/sales",
-        token,
-        undefined,
-        { customerType: "CLIENT", search: this.client.username, size: 100 },
-      ).then((res) => {
-        const rows = res.body?.data?.content ?? [];
-        for (const row of rows) {
-          if (row.customer === this.client.username && !this.ownedSaleIds.includes(row.id)) {
-            this.ownedSaleIds.push(row.id);
-          }
-        }
-        deleteTrackedAndRemaining();
-      });
-    } else {
-      deleteTrackedAndRemaining();
-    }
+    // Read the tracked IDs only after both sales queries have finished.
+    cy.then(() => {
+      deleteInReverse(this.ownedSaleIds, "/api/admin/sales");
+      deleteInReverse(this.ownedPlantIds, "/api/admin/plants");
+      deleteInReverse(this.ownedSubCategoryIds, "/api/admin/categories");
+      deleteInReverse(this.ownedMainCategoryIds, "/api/admin/categories");
+    });
   }
 }
