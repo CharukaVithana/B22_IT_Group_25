@@ -1,10 +1,19 @@
-import { Before, Given, When, Then } from "@badeball/cypress-cucumber-preprocessor";
+import {
+  Before,
+  Given,
+  When,
+  Then,
+} from "@badeball/cypress-cucumber-preprocessor";
 import { Plant } from "../../../main/api/plants.client";
 import { plantListPage } from "../../../main/ui/pages/plant-list.page";
 import { salesPage } from "../../../main/ui/pages/sales.page";
 import { sellPlantPage } from "../../../main/ui/pages/sell-plant.page";
 import { PlantWorld } from "../../support/plants";
-import { seedClientPurchase, seedSalePlant, sriLankaDay } from "../../support/sales";
+import {
+  seedClientPurchase,
+  seedSalePlant,
+  sriLankaDay,
+} from "../../support/sales";
 
 const red = "rgb(220, 53, 69)";
 
@@ -48,15 +57,23 @@ Then("the Sold to error is {string}", (message: string) => {
 });
 
 Then("the sales list is not filtered by those dates", () => {
-  cy.location("search").should("not.contain", "soldFrom").and("not.contain", "soldTo");
+  cy.location("search")
+    .should("not.contain", "soldFrom")
+    .and("not.contain", "soldTo");
 });
 
 Then("the Plant error is {string} in red", (message: string) => {
-  sellPlantPage.plantError().should("have.text", message).and("have.css", "color", red);
+  sellPlantPage
+    .plantError()
+    .should("have.text", message)
+    .and("have.css", "color", red);
 });
 
 Then("the Quantity error is {string} in red", (message: string) => {
-  sellPlantPage.quantityError().should("have.text", message).and("have.css", "color", red);
+  sellPlantPage
+    .quantityError()
+    .should("have.text", message)
+    .and("have.css", "color", red);
 });
 
 Then("I stay on the Sell Plant page and no sale is created", () => {
@@ -64,19 +81,23 @@ Then("I stay on the Sell Plant page and no sale is created", () => {
   sellPlantPage.saleRequests().should("have.length", 0);
 });
 
-
 // ---- Test data ----
 
 const sellAsAdmin = (quantity: number) =>
-  cy.then(() => world.seedSaleForPlant(plant.name, quantity)).then((id) => {
-    adminSaleId = id;
-  });
+  cy
+    .then(() => world.seedSaleForPlant(plant.name, quantity))
+    .then((id) => {
+      adminSaleId = id;
+    });
 
-Given("a plant priced {float} has {int} in stock", (price: number, stock: number) => {
-  seedSalePlant(world, price, stock).then((created) => {
-    plant = created;
-  });
-});
+Given(
+  "a plant priced {float} has {int} in stock",
+  (price: number, stock: number) => {
+    seedSalePlant(world, price, stock).then((created) => {
+      plant = created;
+    });
+  },
+);
 
 Given("the Admin has made {int} sales of that plant", (count: number) => {
   Cypress._.times(count, () => sellAsAdmin(1));
@@ -86,9 +107,12 @@ Given("the Admin has sold {int} of that plant", (quantity: number) => {
   sellAsAdmin(quantity);
 });
 
-Given("the Admin has sold {int}, {int} and {int} of that plant", (a: number, b: number, c: number) => {
-  [a, b, c].forEach((quantity) => sellAsAdmin(quantity));
-});
+Given(
+  "the Admin has sold {int}, {int} and {int} of that plant",
+  (a: number, b: number, c: number) => {
+    [a, b, c].forEach((quantity) => sellAsAdmin(quantity));
+  },
+);
 
 Given(
   "the Admin has sold {int} and the Client has bought {int} of that plant",
@@ -105,7 +129,15 @@ Given("the system has no sales", () => {
   cy.intercept("GET", "/api/admin/sales?*", {
     success: true,
     message: "Sales retrieved successfully",
-    data: { content: [], page: 1, size: 10, totalElements: 0, totalPages: 0, first: true, last: true },
+    data: {
+      content: [],
+      page: 1,
+      size: 10,
+      totalElements: 0,
+      totalPages: 0,
+      first: true,
+      last: true,
+    },
   });
 });
 
@@ -154,14 +186,17 @@ Then("the columns are {string}", (columns: string) => {
   });
 });
 
-Then("{int} sales are shown, newest first, with more pages", (count: number) => {
-  salesPage.rows().should("have.length", count);
-  salesPage.soldDates().should(($dates) => {
-    const times = Array.from($dates, (date) => Date.parse(date.title));
-    expect(times).to.deep.equal([...times].sort((a, b) => b - a));
-  });
-  salesPage.pagination().contains("button", "2").should("be.visible");
-});
+Then(
+  "{int} sales are shown, newest first, with more pages",
+  (count: number) => {
+    salesPage.rows().should("have.length", count);
+    salesPage.soldDates().should(($dates) => {
+      const times = Array.from($dates, (date) => Date.parse(date.title));
+      expect(times).to.deep.equal([...times].sort((a, b) => b - a));
+    });
+    salesPage.pagination().contains("button", "2").should("be.visible");
+  },
+);
 
 Then("every sale has a Delete button", () => {
   salesPage.rows().each(($row) => {
@@ -170,16 +205,25 @@ Then("every sale has a Delete button", () => {
 });
 
 Then("the Sell Plant button is shown", () => {
-  salesPage.sellPlantButton().should("be.visible").and("contain.text", "Sell Plant");
+  salesPage
+    .sellPlantButton()
+    .should("be.visible")
+    .and("contain.text", "Sell Plant");
 });
 
 Then("the Admin sale shows the customer {string}", (customer: string) => {
-  salesPage.row(adminSaleId).find(".sale-customer").should("have.text", customer);
+  salesPage
+    .row(adminSaleId)
+    .find(".sale-customer")
+    .should("have.text", customer);
 });
 
 Then("the Client purchase shows the Client's username", () => {
   const username = Cypress.env("CLIENT_USERNAME") ?? "user";
-  salesPage.row(clientSaleId).find(".sale-customer").should("have.text", username);
+  salesPage
+    .row(clientSaleId)
+    .find(".sale-customer")
+    .should("have.text", username);
 });
 
 Then("no sales are listed and the message is {string}", (message: string) => {
@@ -220,7 +264,9 @@ Then("no listed customer is {string}", (customer: string) => {
 Then("every listed sale was made today", () => {
   const today = sriLankaDay(Date.now());
   salesPage.soldDates().should(($dates) => {
-    const days = Array.from($dates, (date) => sriLankaDay(Date.parse(date.title)));
+    const days = Array.from($dates, (date) =>
+      sriLankaDay(Date.parse(date.title)),
+    );
     expect(days.every((day) => day === today)).to.equal(true);
   });
 });
@@ -236,12 +282,18 @@ Then("the message {string} is shown", (message: string) => {
   salesPage.message().should("be.visible").and("contain.text", message);
 });
 
-Then("the Plants page shows a quantity of {int} for that plant", (quantity: number) => {
-  plantListPage.visit();
-  plantListPage.searchByName(plant.name);
-  plantListPage.rows().should("have.length", 1);
-  plantListPage.rows().find(".quantity-value").should("have.text", String(quantity));
-});
+Then(
+  "the Plants page shows a quantity of {int} for that plant",
+  (quantity: number) => {
+    plantListPage.visit();
+    plantListPage.searchByName(plant.name);
+    plantListPage.rows().should("have.length", 1);
+    plantListPage
+      .rows()
+      .find(".quantity-value")
+      .should("have.text", String(quantity));
+  },
+);
 
 // ---- Sell Plant page ----
 
@@ -255,26 +307,33 @@ When("I cancel the sale", () => {
 });
 
 Then("the chosen plant shows a stock of {int}", (stock: number) => {
-  sellPlantPage.chosenPlant().should("have.text", `${plant.name} (Stock: ${stock})`);
+  sellPlantPage
+    .chosenPlant()
+    .should("have.text", `${plant.name} (Stock: ${stock})`);
 });
 
-Then("I return to the Sales page with the message {string}", (message: string) => {
-  sellPlantPage.waitForSale().then(({ response }) => {
-    adminSaleId = response!.body.data.id;
-    world.createdSaleIds.push(adminSaleId);
-  });
-  cy.location("pathname").should("equal", "/admin/sales");
-  salesPage.message().should("contain.text", message);
-});
+Then(
+  "I return to the Sales page with the message {string}",
+  (message: string) => {
+    sellPlantPage.waitForSale().then(({ response }) => {
+      adminSaleId = response!.body.data.id;
+      world.createdSaleIds.push(adminSaleId);
+    });
+    cy.location("pathname").should("equal", "/admin/sales");
+    salesPage.message().should("contain.text", message);
+  },
+);
 
 Then(
   "the new sale shows quantity {int}, total {string} and customer {string}",
   (quantity: number, total: string, customer: string) => {
-    salesPage.row(adminSaleId).within(() => {
-      cy.get(".sale-plant").should("have.text", plant.name);
-      cy.get(".sale-quantity").should("have.text", String(quantity));
-      cy.get(".sale-total").should("have.text", total);
-      cy.get(".sale-customer").should("have.text", customer);
+    salesPage.readSale(adminSaleId).then((sale) => {
+      expect(sale).to.deep.equal({
+        plant: plant.name,
+        quantity: String(quantity),
+        total,
+        customer,
+      });
     });
   },
 );

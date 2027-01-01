@@ -34,6 +34,13 @@ export const salesPage = {
   headers: () => cy.get("#sales-table th"),
   rows: () => cy.get("#sales-body tr[data-id]"),
   row: (id: number) => cy.get(`#sales-body tr[data-id="${id}"]`),
+  readSale: (id: number) =>
+    salesPage.row(id).then(($row) => ({
+      plant: $row.find(".sale-plant").text(),
+      quantity: $row.find(".sale-quantity").text(),
+      total: $row.find(".sale-total").text(),
+      customer: $row.find(".sale-customer").text(),
+    })),
   customerNames: () => cy.get("#sales-body .sale-customer"),
   soldDates: () => cy.get("#sales-body .sale-date"),
   totalPrices: () => cy.get("#sales-body .sale-total"),

@@ -6,11 +6,14 @@ Feature: Admin sales via API
 
   @TC-ASD-API-05
   Scenario: Admin can see the sales list
+    Given a plant priced 12.50 has 10 in stock
+    And I have already sold 1 of that plant
     When I request the sales list
     Then the response is 200 with message "Sales retrieved successfully"
+    And that sale is in the list
     And at most 10 sales are returned, newest first
     And every sale shows its plant, quantity, prices, date and customer
-
+    
   @TC-ASD-API-06
   Scenario: Reject a start date after the end date
     When I request sales from "2026-11-20" to "2026-11-10"
