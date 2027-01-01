@@ -14,20 +14,17 @@ export class MyPurchasesPage {
   private readonly pagination = '[data-testid="pagination"]';
   private readonly quantityHeader = 'th[data-sort="quantity"]';
   private readonly browsePlantsLink = 'a[href="/client/plants"]';
+  private readonly emptyMessage = '[data-testid="purchases-empty"]';
 
   visit(): void {
     cy.visit(this.path);
-    this.waitForLoaded();
+    this.waitUntilLoaded();
   }
 
-  waitForLoaded(): void {
+  waitUntilLoaded(): void {
     cy.location("pathname").should("equal", this.path);
     cy.get(this.tableBody).should("be.visible");
     cy.get(this.tableBody).should("not.contain.text", "Loading…");
-  }
-
-  readBodyText(): Cypress.Chainable<string> {
-    return cy.get(this.tableBody).should("be.visible").then(($el) => $el.text().trim());
   }
 
   readPageAlert(): Cypress.Chainable<string> {
@@ -55,7 +52,7 @@ export class MyPurchasesPage {
 
   clickQuantitySort(): void {
     cy.get(this.quantityHeader).should("be.visible").click();
-    this.waitForLoaded();
+    this.waitUntilLoaded();
   }
 
   readQuantitySortDirection(): Cypress.Chainable<string> {
@@ -66,7 +63,7 @@ export class MyPurchasesPage {
 
   clickNextPage(): void {
     cy.get(this.pagination).contains("button", "Next").should("be.visible").click();
-    this.waitForLoaded();
+    this.waitUntilLoaded();
   }
 
   readEmptyState(): Cypress.Chainable<{
@@ -84,5 +81,19 @@ export class MyPurchasesPage {
 
   clickBrowsePlants(): void {
     cy.get(this.tableBody).find(this.browsePlantsLink).should("be.visible").click();
+  }
+
+  readCellText(
+    plantName: string,
+    column: "quantity" | "unit-price" | "total" | "date",
+  ): Cypress.Chainable<string> {
+    return cy
+      .contains(`${this.tableBody} tr`, plantName)
+      .find(`.purchase-${column}`)
+      .then(($cell) => $cell.text().trim());
+  }
+
+  readEmptyMessageExists(): Cypress.Chainable<boolean> {
+    return cy.get("body").then(($body) => $body.find(this.emptyMessage).length > 0);
   }
 }

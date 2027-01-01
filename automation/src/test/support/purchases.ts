@@ -1,8 +1,10 @@
-import { request } from "../../main/api/categories.client";
+import { ApiEnvelope, request } from "../../main/api/http.client";
 import {
-  ApiEnvelope,
+  createPurchase,
+  loadPurchasePayload,
   loginAdmin,
   loginClientAccount,
+  PurchaseRecord,
 } from "../../main/api/purchases.client";
 
 export interface SeededPlant {
@@ -16,6 +18,7 @@ export interface SeededPlant {
 
 export interface PurchaseClientSession {
   username: string;
+  password: string;
   token: string;
 }
 
@@ -53,54 +56,58 @@ export class PurchaseWorld {
     });
   }
 
-  createAuthenticatedClient(): Cypress.Chainable<PurchaseClientSession> {
+  private registerClientSession(): Cypress.Chainable<PurchaseClientSession> {
     return cy.registerClient().then((registered) =>
-      loginClientAccount(registered.username, registered.password).then((token) => {
-        const session = { username: registered.username, token };
-        this.client = session;
-        return session;
-      }),
+      loginClientAccount(registered.username, registered.password).then((token) => ({
+        username: registered.username,
+        password: registered.password,
+        token,
+      })),
     );
   }
 
+  createAuthenticatedClient(): Cypress.Chainable<PurchaseClientSession> {
+    return this.registerClientSession().then((session) => {
+      this.client = session;
+      return session;
+    });
+  }
+
   createSecondAuthenticatedClient(): Cypress.Chainable<PurchaseClientSession> {
-    return cy.registerClient().then((registered) =>
-      loginClientAccount(registered.username, registered.password).then((token) => {
-        const session = { username: registered.username, token };
-        this.secondClient = session;
-        return session;
-      }),
-    );
+    return this.registerClientSession().then((session) => {
+      this.secondClient = session;
+      return session;
+    });
   }
 
   seedPlant(name: string, unitPrice: number, stock: number): Cypress.Chainable<SeededPlant> {
     const suffix = `${Cypress._.random(1000000, 9999999)}`;
     return this.ensureAdminToken().then((token) =>
-      request("POST", "/api/admin/categories", token, {
+      request<{ id: number }>("POST", "/api/admin/categories", token, {
         name: `PM${suffix}`,
         parentId: null,
       }).then((mainRes) => {
         expect(mainRes.status, "Seed main category").to.equal(201);
-        const mainCategoryId = mainRes.body.data.id as number;
+        const mainCategoryId = mainRes.body.data!.id;
         this.ownedMainCategoryIds.push(mainCategoryId);
 
-        return request("POST", "/api/admin/categories", token, {
+        return request<{ id: number }>("POST", "/api/admin/categories", token, {
           name: `PS${suffix}`,
           parentId: mainCategoryId,
         }).then((subRes) => {
           expect(subRes.status, "Seed sub-category").to.equal(201);
-          const subCategoryId = subRes.body.data.id as number;
+          const subCategoryId = subRes.body.data!.id;
           this.ownedSubCategoryIds.push(subCategoryId);
 
           const uniquePlantName = `${name} ${suffix}`;
-          return request("POST", "/api/admin/plants", token, {
+          return request<{ id: number }>("POST", "/api/admin/plants", token, {
             name: uniquePlantName,
             categoryId: subCategoryId,
             price: unitPrice,
             quantity: stock,
           }).then((plantRes) => {
             expect(plantRes.status, "Seed plant").to.equal(201);
-            const plantId = plantRes.body.data.id as number;
+            const plantId = plantRes.body.data!.id;
             this.ownedPlantIds.push(plantId);
 
             const seeded: SeededPlant = {
@@ -120,6 +127,30 @@ export class PurchaseWorld {
     );
   }
 
+  requirePlant(alias?: string): SeededPlant {
+    const plant = alias ? this.plants.get(alias) : this.plant;
+    expect(plant, alias ? `Seeded plant ${alias}` : "Seeded plant must exist").to.not.be.undefined;
+    return plant!;
+  }
+
+  seedPurchase(
+    token: string,
+    plantId: number,
+    quantity: number,
+    label: string,
+  ): Cypress.Chainable<PurchaseRecord> {
+    return loadPurchasePayload("purchase-plant.json", { plantId, quantity }).then((payload) =>
+      createPurchase(token, payload).then((res) => {
+        expect(res.status, label).to.equal(201);
+        const created = res.body.data;
+        expect(created, `${label} data`).to.be.an("object");
+        expect(created!.id, `${label} ID`).to.be.a("number");
+        this.trackSale(created!.id);
+        return created!;
+      }),
+    );
+  }
+
   trackSale(saleId?: number): void {
     if (typeof saleId === "number") {
       this.ownedSaleIds.push(saleId);
@@ -132,25 +163,39 @@ export class PurchaseWorld {
     }
     const token = this.adminToken;
 
-    for (const saleId of [...this.ownedSaleIds].reverse()) {
-      request("DELETE", `/api/admin/sales/${saleId}`, token).then((res) => {
-        expect([200, 404]).to.include(res.status);
+    const deleteInReverse = (ids: number[], basePath: string, allowedStatuses: number[]) => {
+      for (const id of [...ids].reverse()) {
+        request("DELETE", `${basePath}/${id}`, token).then((res) => {
+          expect(allowedStatuses).to.include(res.status);
+        });
+      }
+    };
+
+    const deleteTrackedAndRemaining = () => {
+      deleteInReverse(this.ownedSaleIds, "/api/admin/sales", [200, 404]);
+      deleteInReverse(this.ownedPlantIds, "/api/admin/plants", [200, 404, 409]);
+      deleteInReverse(this.ownedSubCategoryIds, "/api/admin/categories", [200, 404, 409]);
+      deleteInReverse(this.ownedMainCategoryIds, "/api/admin/categories", [200, 404, 409]);
+    };
+
+    if (this.client?.username) {
+      request<{ content?: Array<{ id: number; customer: string }> }>(
+        "GET",
+        "/api/admin/sales",
+        token,
+        undefined,
+        { customerType: "CLIENT", search: this.client.username, size: 100 },
+      ).then((res) => {
+        const rows = res.body?.data?.content ?? [];
+        for (const row of rows) {
+          if (row.customer === this.client.username && !this.ownedSaleIds.includes(row.id)) {
+            this.ownedSaleIds.push(row.id);
+          }
+        }
+        deleteTrackedAndRemaining();
       });
-    }
-    for (const plantId of [...this.ownedPlantIds].reverse()) {
-      request("DELETE", `/api/admin/plants/${plantId}`, token).then((res) => {
-        expect([200, 404, 409]).to.include(res.status);
-      });
-    }
-    for (const subId of [...this.ownedSubCategoryIds].reverse()) {
-      request("DELETE", `/api/admin/categories/${subId}`, token).then((res) => {
-        expect([200, 404, 409]).to.include(res.status);
-      });
-    }
-    for (const mainId of [...this.ownedMainCategoryIds].reverse()) {
-      request("DELETE", `/api/admin/categories/${mainId}`, token).then((res) => {
-        expect([200, 404, 409]).to.include(res.status);
-      });
+    } else {
+      deleteTrackedAndRemaining();
     }
   }
 }

@@ -4,7 +4,9 @@ import { appPage } from "../../../main/ui/pages/app.page";
 import { clientHeader } from "../../../main/ui/pages/client-header.page";
 import { loginPage } from "../../../main/ui/pages/login.page";
 import { catalog } from "../../../main/ui/pages/plant-catalog.page";
-import { purchasesPage } from "../../../main/ui/pages/purchases.page";
+import { MyPurchasesPage } from "../../../main/ui/pages/my-purchases.page";
+
+const purchasesPage = new MyPurchasesPage();
 import { registerPage, RegistrationField } from "../../../main/ui/pages/register.page";
 import { usersPage } from "../../../main/ui/pages/users.page";
 import { ClientWorld } from "../../support/client-world";

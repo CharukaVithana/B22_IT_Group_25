@@ -1,8 +1,8 @@
 import { Before, DataTable, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
-import { createPurchase, listPurchases, loginClientAccount } from "../../../main/api/purchases.client";
+import { listPurchases } from "../../../main/api/purchases.client";
 import { formatColomboDateTime } from "../../../main/support/date-format";
 import { BuyPlantPage } from "../../../main/ui/pages/buy-plant.page";
-import { MyPurchasesPage } from "../../../main/ui/pages/my-purchases.page";
+import { MyPurchasesPage, PurchaseRowData } from "../../../main/ui/pages/my-purchases.page";
 import { PurchaseWorld } from "../../support/purchases";
 
 const buyPlantPage = new BuyPlantPage();
@@ -18,12 +18,7 @@ afterEach(() => {
 });
 
 Given("a signed-in client for purchase UI tests", () => {
-  return cy.registerClient().then((registered) =>
-    loginClientAccount(registered.username, registered.password).then((token) => {
-      world.client = { username: registered.username, token };
-      return cy.loginToClientApp(registered);
-    }),
-  );
+  return world.createAuthenticatedClient().then((session) => cy.loginToClientApp(session));
 });
 
 Given(
@@ -33,14 +28,27 @@ Given(
   },
 );
 
+function expectPurchaseRow(
+  rows: PurchaseRowData[],
+  plantName: string,
+  expectedQty: string,
+  expectedUnitPrice: string,
+  expectedTotalPrice: string,
+): PurchaseRowData {
+  const match = rows.find((row) => row.plantName === plantName);
+  expect(match, `Purchase row for ${plantName}`).to.not.be.undefined;
+  expect(match!.quantity, "row quantity").to.equal(expectedQty);
+  expect(match!.unitPrice, "row unitPrice").to.equal(expectedUnitPrice);
+  expect(match!.totalPrice, "row totalPrice").to.equal(expectedTotalPrice);
+  return match!;
+}
+
 When("the client opens Buy Plant from the seeded plant details page", () => {
-  expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
-  buyPlantPage.openFromPlantDetails(world.plant!.id);
+  buyPlantPage.openFromPlantDetails(world.requirePlant().id);
 });
 
 When("the client visits Buy Plant directly for the seeded plant", () => {
-  expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
-  buyPlantPage.visitDirect(world.plant!.id);
+  buyPlantPage.visitDirect(world.requirePlant().id);
 });
 
 When("the client visits Buy Plant directly for invalid plant ID {string}", (plantId: string) => {
@@ -110,9 +118,9 @@ Then(
 );
 
 Then("the client remains on the Buy Plant page", () => {
-  expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+  const plant = world.requirePlant();
   return buyPlantPage.currentPathname().then((pathname) => {
-    expect(pathname, "still on Buy Plant").to.equal(`/client/plants/${world.plant!.id}/buy`);
+    expect(pathname, "still on Buy Plant").to.equal(`/client/plants/${plant.id}/buy`);
   });
 });
 
@@ -129,21 +137,18 @@ Then(
 );
 
 Then("the browser returns to the seeded plant details page", () => {
-  expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+  const plant = world.requirePlant();
   return buyPlantPage.currentPathname().then((pathname) => {
-    expect(pathname, "plant details pathname").to.equal(`/client/plants/${world.plant!.id}`);
+    expect(pathname, "plant details pathname").to.equal(`/client/plants/${plant.id}`);
   });
 });
 
 When(
   "another client purchases {int} units of the seeded plant in a separate session",
   (quantity: number) => {
-    expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+    const plant = world.requirePlant();
     return world.createSecondAuthenticatedClient().then((secondClient) =>
-      createPurchase(secondClient.token, { plantId: world.plant!.id, quantity }).then((res) => {
-        expect(res.status, "Second client purchase status").to.equal(201);
-        world.trackSale(res.body.data?.id);
-      }),
+      world.seedPurchase(secondClient.token, plant.id, quantity, "Second client purchase status"),
     );
   },
 );
@@ -163,9 +168,9 @@ When("the client clicks Browse plants on My Purchases", () => {
 Then(
   "Buy Plant remains open with error {string} and refreshed stock {string}",
   (expectedError: string, expectedStock: string) => {
-    expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+    const plant = world.requirePlant();
     return buyPlantPage.currentPathname().then((pathname) => {
-      expect(pathname, "still on Buy Plant").to.equal(`/client/plants/${world.plant!.id}/buy`);
+      expect(pathname, "still on Buy Plant").to.equal(`/client/plants/${plant.id}/buy`);
       return buyPlantPage.readQuantityValidation().then((validation) => {
         expect(validation.errorText, "stale-stock error").to.equal(expectedError);
         return buyPlantPage.readFormSummary().then((summary) => {
@@ -177,7 +182,7 @@ Then(
 );
 
 Then("My Purchases displays success message {string}", (expectedMessage: string) => {
-  myPurchasesPage.waitForLoaded();
+  myPurchasesPage.waitUntilLoaded();
   return myPurchasesPage.readPageAlert().then((alertText) => {
     expect(alertText, "page alert").to.contain(expectedMessage);
   });
@@ -186,15 +191,11 @@ Then("My Purchases displays success message {string}", (expectedMessage: string)
 Then(
   "My Purchases lists the seeded plant with quantity {string}, unit price {string}, and total price {string}",
   (expectedQty: string, expectedUnitPrice: string, expectedTotalPrice: string) => {
-    expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+    const plant = world.requirePlant();
     return myPurchasesPage.readRows().then((rows) => {
-      const match = rows.find((row) => row.plantName === world.plant!.name);
-      expect(match, `Purchase row for ${world.plant!.name}`).to.not.be.undefined;
-      expect(match?.quantity, "row quantity").to.equal(expectedQty);
-      expect(match?.unitPrice, "row unitPrice").to.equal(expectedUnitPrice);
-      expect(match?.totalPrice, "row totalPrice").to.equal(expectedTotalPrice);
+      expectPurchaseRow(rows, plant.name, expectedQty, expectedUnitPrice, expectedTotalPrice);
       return listPurchases(world.client.token).then((res) => {
-        const created = res.body.data?.content.find((r) => r.plantName === world.plant!.name);
+        const created = res.body.data?.content.find((r) => r.plantName === plant.name);
         world.trackSale(created?.id);
       });
     });
@@ -214,14 +215,13 @@ Then(
 Given("the signed-in UI client has purchased the following plants:", (table: DataTable) => {
   for (const row of table.hashes()) {
     const plantName = row.plant;
-    const price = Number(row.price);
-    const stock = Number(row.stock);
-    const quantity = Number(row.quantity);
-    world.seedPlant(plantName, price, stock).then((seeded) =>
-      createPurchase(world.client.token, { plantId: seeded.id, quantity }).then((res) => {
-        expect(res.status, `Seed UI purchase of ${plantName}`).to.equal(201);
-        world.trackSale(res.body.data?.id);
-      }),
+    world.seedPlant(plantName, Number(row.price), Number(row.stock)).then((seeded) =>
+      world.seedPurchase(
+        world.client.token,
+        seeded.id,
+        Number(row.quantity),
+        `Seed UI purchase of ${plantName}`,
+      ),
     );
   }
 });
@@ -229,26 +229,21 @@ Given("the signed-in UI client has purchased the following plants:", (table: Dat
 Given(
   "the signed-in UI client has purchased {int} units of {string} via API",
   (quantity: number, plantAlias: string) => {
-    const plant = world.plants.get(plantAlias);
-    expect(plant, `Seeded plant ${plantAlias}`).to.not.be.undefined;
-    return createPurchase(world.client.token, { plantId: plant!.id, quantity }).then((res) => {
-      expect(res.status, `Seed UI purchase of ${plantAlias}`).to.equal(201);
-      world.trackSale(res.body.data?.id);
-      world.lastPurchaseUtc = res.body.data?.purchaseDate ?? "";
-    });
+    const plant = world.requirePlant(plantAlias);
+    return world
+      .seedPurchase(world.client.token, plant.id, quantity, `Seed UI purchase of ${plantAlias}`)
+      .then((created) => {
+        world.lastPurchaseUtc = created.purchaseDate ?? "";
+      });
   },
 );
 
 Given(
   "the signed-in UI client has made {int} sequential purchases of {string} with quantities 1 to 11",
   (count: number, plantAlias: string) => {
-    const plant = world.plants.get(plantAlias);
-    expect(plant, `Seeded plant ${plantAlias}`).to.not.be.undefined;
+    const plant = world.requirePlant(plantAlias);
     for (let qty = 1; qty <= count; qty += 1) {
-      createPurchase(world.client.token, { plantId: plant!.id, quantity: qty }).then((res) => {
-        expect(res.status, `Seed purchase qty ${qty}`).to.equal(201);
-        world.trackSale(res.body.data?.id);
-      });
+      world.seedPurchase(world.client.token, plant.id, qty, `Seed purchase qty ${qty}`);
     }
   },
 );
@@ -264,18 +259,19 @@ When("the client goes to the next page on My Purchases", () => {
 Then(
   "My Purchases shows {string} with quantity {string}, unit price {string}, total price {string}, and Sri Lanka local time",
   (plantAlias: string, expectedQty: string, expectedUnitPrice: string, expectedTotalPrice: string) => {
-    const plant = world.plants.get(plantAlias);
-    expect(plant, `Seeded plant ${plantAlias}`).to.not.be.undefined;
+    const plant = world.requirePlant(plantAlias);
     expect(world.lastPurchaseUtc, "UTC purchaseDate from API").to.match(/Z$/);
     const expectedColombo = formatColomboDateTime(world.lastPurchaseUtc);
 
     return myPurchasesPage.readRows().then((rows) => {
-      const match = rows.find((row) => row.plantName === plant!.name);
-      expect(match, `Row for ${plant!.name}`).to.not.be.undefined;
-      expect(match?.quantity, "row quantity").to.equal(expectedQty);
-      expect(match?.unitPrice, "row unitPrice").to.equal(expectedUnitPrice);
-      expect(match?.totalPrice, "row totalPrice").to.equal(expectedTotalPrice);
-      expect(match?.purchaseDate, "Sri Lanka local purchaseDate").to.equal(expectedColombo);
+      const match = expectPurchaseRow(
+        rows,
+        plant.name,
+        expectedQty,
+        expectedUnitPrice,
+        expectedTotalPrice,
+      );
+      expect(match.purchaseDate, "Sri Lanka local purchaseDate").to.equal(expectedColombo);
     });
   },
 );

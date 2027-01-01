@@ -122,3 +122,48 @@ Feature: Client plant purchase validation and buy-info via API
     When the client requests buy-info for "Aloe" and then their purchase history
     Then buy-info shows the updated unit price 250
     And the purchase history has 1 item matching the original purchase ID with unit price 180 and total price 180
+
+  Scenario Outline: Reject a purchase with raw invalid quantity inputs without changing stock
+    Given a purchase test plant "Fern" priced at 180 with stock 8
+    When the client submits a raw purchase with quantity <rawQuantity>
+    Then the purchase API response status is 400 and success is false
+    And the purchase API response message is "Validation failed"
+    And the purchase API error for "quantity" is "<error>"
+    And the seeded plant still has 8 units in stock
+
+    @TC-PUR-API-003
+    Examples:
+      | rawQuantity | error                |
+      | null        | Quantity is required |
+
+    @TC-PUR-API-004
+    Examples:
+      | rawQuantity | error                           |
+      | 2.0         | Quantity must be a whole number |
+      | "abc"       | Quantity must be a whole number |
+
+  Scenario Outline: Reject invalid pagination and sorting query parameters on purchase history
+    When the client requests purchase history with query "<param>" set to "<value>"
+    Then the purchase API response status is 400 and success is false
+
+    @TC-PUR-API-014
+    Examples:
+      | param   | value    |
+      | page    | 0        |
+      | size    | 0        |
+      | size    | 101      |
+      | sortBy  | invalid  |
+      | sortDir | sideways |
+
+  Scenario Outline: Enforce client-only access and JSON request format on purchase creation
+    Given a purchase test plant "Fern" priced at 180 with stock 5
+    When a "<role>" submits a raw purchase body '<bodyType>' with Content-Type "<contentType>"
+    Then the purchase API response status is <status> and success is false
+
+    @TC-PUR-API-003
+    Examples:
+      | role   | bodyType  | contentType      | status |
+      | Guest  | valid     | application/json | 401    |
+      | Admin  | valid     | application/json | 403    |
+      | Client | valid     | text/plain       | 415    |
+      | Client | malformed | application/json | 400    |
