@@ -1,11 +1,24 @@
-import { Given, When, Then } from "@badeball/cypress-cucumber-preprocessor";
-import { login } from "../../../main/api/categories.client";
-import { deleteSale } from "../../../main/api/plants.client";
+import { Before, Given, When, Then } from "@badeball/cypress-cucumber-preprocessor";
+import { login, request } from "../../../main/api/categories.client";
+import { deleteSale, getPlant, Plant, plantsEndpoint } from "../../../main/api/plants.client";
 import { listAdminSales } from "../../../main/api/purchases.client";
 import { sellPlant } from "../../../main/api/sales.client";
+import { PlantWorld } from "../../support/plants";
 
 let token: string;
 let response: Cypress.Response<any>;
+let world: PlantWorld;
+let plant: Plant;
+let saleId: number;
+
+Before(() => {
+  world = new PlantWorld();
+});
+
+// Deletes the sales, plants and categories that the test created.
+afterEach(() => {
+  world.clean();
+});
 
 const save = (result: Cypress.Response<any>) => {
   response = result;
@@ -60,5 +73,63 @@ Then("every sale shows its plant, quantity, prices, date and customer", () => {
     expect(sale).to.include.keys(
       "plantName", "quantity", "unitPrice", "totalPrice", "soldDate", "customer",
     );
+  });
+});
+
+
+const sellThatPlant = (quantity: number) =>
+  sellPlant(token, { plantId: plant.id, quantity }).then((result) => {
+    save(result);
+    if (result.status === 201) {
+      saleId = result.body.data.id;
+      world.createdSaleIds.push(saleId);
+    }
+  });
+
+Given("a plant priced {float} has {int} in stock", (price: number, stock: number) => {
+  const number = Cypress._.random(10000, 99999);
+  const main = `Main${number}`;
+  const sub = `Sub${number}`;
+
+  world.seedCategory(main);
+  cy.then(() => world.seedCategory(sub, main));
+  cy.then(() => world.seedPlant(`Sale Plant ${number}`, sub, price, stock)).then((created) => {
+    plant = created;
+  });
+});
+
+Given("I have already sold {int} of that plant", (quantity: number) => {
+  sellThatPlant(quantity).then(() => {
+    expect(response.status).to.equal(201);
+  });
+});
+
+When("I sell {float} of that plant", (quantity: number) => {
+  sellThatPlant(quantity);
+});
+
+When("I delete that sale", () => {
+  deleteSale(token, saleId).then(save);
+});
+
+Then(
+  "the sale shows quantity {int}, unit price {float}, total price {float} and customer {string}",
+  (quantity: number, unitPrice: number, totalPrice: number, customer: string) => {
+    expect(response.body.data).to.include({ quantity, unitPrice, totalPrice, customer });
+  },
+);
+
+Then("the plant stock is {int}", (stock: number) => {
+  getPlant(token, plant.id).then((result: Cypress.Response<any>) => {
+    expect(result.status).to.equal(200);
+    expect(result.body.data.quantity).to.equal(stock);
+  });
+});
+
+Then("the plant is not in the in-stock list", () => {
+  request("GET", `${plantsEndpoint}/in-stock`, token).then((result) => {
+    const ids = result.body.data.map((item: Plant) => item.id);
+    expect(result.status).to.equal(200);
+    expect(ids).not.to.include(plant.id);
   });
 });

@@ -33,3 +33,51 @@ Feature: Admin sales via API
   Scenario: Reject deleting a sale that does not exist
     When I delete sale ID 99999999
     Then the response is 404 with message "Sale not found"
+
+    
+  @TC-ASD-API-09
+  Scenario: A valid sale is saved and reduces the stock
+    Given a plant priced 12.50 has 10 in stock
+    When I sell 2 of that plant
+    Then the response is 201 with message "Sale completed successfully"
+    And the sale shows quantity 2, unit price 12.50, total price 25.00 and customer "Admin"
+    And the plant stock is 8
+
+  @TC-ASD-API-10
+  Scenario: Selling all the stock removes the plant from the in-stock list
+    Given a plant priced 12.50 has 3 in stock
+    When I sell 3 of that plant
+    Then the response is 201 with message "Sale completed successfully"
+    And the plant stock is 0
+    And the plant is not in the in-stock list
+
+  @TC-ASD-API-11
+  Scenario: Reject a quantity above the available stock
+    Given a plant priced 12.50 has 8 in stock
+    When I sell 9 of that plant
+    Then the response is 400 with message "Validation failed"
+    And the "quantity" error is "Only 8 items available in stock"
+    And the plant stock is 8
+
+  @TC-ASD-API-12
+  Scenario: Reject a decimal quantity
+    Given a plant priced 12.50 has 8 in stock
+    When I sell 1.5 of that plant
+    Then the response is 400 with message "Validation failed"
+    And the "quantity" error is "Quantity must be a whole number"
+    And the plant stock is 8
+
+  @TC-ASD-API-14
+  Scenario: Reject a sale of an out-of-stock plant
+    Given a plant priced 12.50 has 0 in stock
+    When I sell 1 of that plant
+    Then the response is 409 with message "This plant is out of stock"
+    And the plant stock is 0
+
+  @TC-ASD-API-15
+  Scenario: Deleting a sale returns the stock
+    Given a plant priced 12.50 has 10 in stock
+    And I have already sold 2 of that plant
+    When I delete that sale
+    Then the response is 200 with message "Sale deleted successfully"
+    And the plant stock is 10
