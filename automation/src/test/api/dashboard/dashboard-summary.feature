@@ -13,6 +13,12 @@ Feature: Admin dashboard summary via API
     Then the response is 403 with message "You do not have permission to access this resource"
     And no dashboard data is returned
 
+  @TC-ASD-API-03
+  Scenario: Admin can see the dashboard summary
+    When an Admin requests the dashboard summary
+    Then the response is 200 with message "Dashboard summary retrieved successfully"
+    And the summary shows categories, plants, sales and users
+
   @TC-ASD-API-04
   Scenario: A fake token cannot open the dashboard summary
     When someone with a fake token requests the dashboard summary
