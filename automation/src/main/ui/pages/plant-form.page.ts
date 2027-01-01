@@ -4,7 +4,18 @@ import { plantListPath } from "./plant-list.page";
 export const addPlantPath = `${plantListPath}/add`;
 export const editPlantPath = (id: number | string) => `${plantListPath}/edit/${id}`;
 
-const byTestId = (id: string) => cy.get(`[data-testid="${id}"]`);
+const SELECTORS = {
+  form: '[data-testid="plant-form"]',
+  formCard: "#form-card",
+  name: '[data-testid="plant-name"]',
+  category: '[data-testid="plant-category"]',
+  price: '[data-testid="plant-price"]',
+  quantity: '[data-testid="plant-quantity"]',
+  save: '[data-testid="plant-save"]',
+  cancel: '[data-testid="plant-cancel"]',
+  notFound: '[data-testid="plant-not-found"]',
+  listBody: "#plants-body",
+} as const;
 
 export type PlantFormField = "name" | "category" | "price" | "quantity";
 
@@ -21,74 +32,111 @@ export interface FieldErrorInfo {
   isRed: boolean;
 }
 
+export interface NotFoundState {
+  visible: boolean;
+  message: string;
+  formVisible: boolean;
+}
+
 export class PlantFormPage {
-  visitAdd(): void {
-    cy.visit(addPlantPath);
-    byTestId("plant-form").should("be.visible");
+  private fieldInput(field: PlantFormField) {
+    return cy.get(`[data-testid="plant-${field}"]`);
   }
 
-  visitEdit(id: number | string, expectNotFound = false): void {
-    cy.visit(editPlantPath(id));
-    if (expectNotFound) {
-      byTestId("plant-not-found").should("be.visible");
-    } else {
-      byTestId("plant-form").should("be.visible");
+  private fieldError(field: PlantFormField) {
+    return cy.get(`[data-testid="plant-${field}-error"]`);
+  }
+
+  private enterText(selector: string, value: string): void {
+    const input = cy.get(selector).clear();
+    if (value.length > 0) {
+      input.type(value);
     }
   }
 
-  assertOnAddPage(): void {
-    appPage.waitForPathname(addPlantPath);
-    byTestId("plant-form").should("be.visible");
+  private selectCategory(label: string): void {
+    cy.get(SELECTORS.category).find("option").should("have.length.greaterThan", 1);
+    cy.get(SELECTORS.category).select(label);
   }
 
-  assertOnEditPage(id: number): void {
-    appPage.waitForPathname(editPlantPath(id));
-    byTestId("plant-form").should("be.visible");
+  private fillFields(values: Partial<PlantFormValues>): void {
+    if (values.name !== undefined) {
+      this.enterText(SELECTORS.name, values.name);
+    }
+    if (values.categoryLabel !== undefined) {
+      this.selectCategory(values.categoryLabel);
+    }
+    if (values.price !== undefined) {
+      this.enterText(SELECTORS.price, values.price);
+    }
+    if (values.quantity !== undefined) {
+      this.enterText(SELECTORS.quantity, values.quantity);
+    }
   }
 
-  nameInput() {
-    return byTestId("plant-name");
+  openAdd(): void {
+    cy.intercept("GET", "/api/admin/categories/sub").as("loadSubCategories");
+    cy.visit(addPlantPath);
+    cy.wait("@loadSubCategories");
+    cy.get(SELECTORS.form).should("be.visible");
   }
 
-  categorySelect() {
-    return byTestId("plant-category");
+  openEdit(id: number | string, expectNotFound = false): void {
+    cy.intercept("GET", `/api/admin/plants/${id}`).as("loadEditPlant");
+    if (!expectNotFound) {
+      cy.intercept("GET", "/api/admin/categories/sub").as("loadSubCategories");
+    }
+    cy.visit(editPlantPath(id));
+    cy.wait("@loadEditPlant");
+    if (expectNotFound) {
+      cy.get(SELECTORS.notFound).should("be.visible");
+    } else {
+      cy.wait("@loadSubCategories");
+      cy.get(SELECTORS.form).should("be.visible");
+    }
   }
 
-  priceInput() {
-    return byTestId("plant-price");
+  submitPlant(values?: Partial<PlantFormValues>): void {
+    if (values) {
+      this.fillFields(values);
+    }
+    cy.get(SELECTORS.save).click();
   }
 
-  quantityInput() {
-    return byTestId("plant-quantity");
+  saveAndReturnToList(values: Partial<PlantFormValues>): void {
+    cy.intercept("GET", "/api/admin/plants*").as("returnToPlantList");
+    this.fillFields(values);
+    cy.get(SELECTORS.save).click();
+    cy.wait("@returnToPlantList");
+    cy.get(SELECTORS.listBody).should("not.contain.text", "Loading");
   }
 
-  fieldInput(field: PlantFormField) {
-    return byTestId(`plant-${field}`);
+  cancelForm(values?: Partial<PlantFormValues>): void {
+    if (values) {
+      this.fillFields(values);
+    }
+    cy.intercept("GET", "/api/admin/plants*").as("cancelToPlantList");
+    cy.get(SELECTORS.cancel).click();
+    cy.wait("@cancelToPlantList");
+    cy.get(SELECTORS.listBody).should("not.contain.text", "Loading");
   }
 
-  fieldError(field: PlantFormField) {
-    return byTestId(`plant-${field}-error`);
-  }
-
-  notFoundMessage() {
-    return byTestId("plant-not-found");
-  }
-
-  formCard() {
-    return cy.get("#form-card");
+  readPathname(): Cypress.Chainable<string> {
+    return appPage.pathname();
   }
 
   readCategoryOptionLabels(): Cypress.Chainable<string[]> {
-    return this.categorySelect()
+    return cy
+      .get(SELECTORS.category)
       .find("option")
       .then(($options) => Array.from($options, (opt) => opt.textContent?.trim() ?? ""));
   }
 
   readCurrentValues(): Cypress.Chainable<PlantFormValues> {
-    return this.nameInput().then(($name) =>
-      this.categorySelect().find("option:selected").then(($cat) =>
-        this.priceInput().then(($price) =>
-          this.quantityInput().then(($qty) => ({
+    return cy.get(SELECTORS.name).then(($name) =>
+      cy.get(SELECTORS.category).find("option:selected").then(($cat) =>
+        cy.get(SELECTORS.price).then(($price) =>
+          cy.get(SELECTORS.quantity).then(($qty) => ({
             name: String($name.val() ?? ""),
             categoryLabel: $cat.text().trim(),
             price: String($price.val() ?? ""),
@@ -97,55 +145,6 @@ export class PlantFormPage {
         ),
       ),
     );
-  }
-
-  enterName(value: string): void {
-    const input = this.nameInput().clear();
-    if (value.length > 0) {
-      input.type(value);
-    }
-  }
-
-  selectCategory(label: string): void {
-    this.categorySelect().find("option").should("have.length.greaterThan", 1);
-    this.categorySelect().select(label);
-  }
-
-  enterPrice(value: string): void {
-    const input = this.priceInput().clear();
-    if (value.length > 0) {
-      input.type(value);
-    }
-  }
-
-  enterQuantity(value: string): void {
-    const input = this.quantityInput().clear();
-    if (value.length > 0) {
-      input.type(value);
-    }
-  }
-
-  fillForm(values: Partial<PlantFormValues>): void {
-    if (values.name !== undefined) {
-      this.enterName(values.name);
-    }
-    if (values.categoryLabel !== undefined) {
-      this.selectCategory(values.categoryLabel);
-    }
-    if (values.price !== undefined) {
-      this.enterPrice(values.price);
-    }
-    if (values.quantity !== undefined) {
-      this.enterQuantity(values.quantity);
-    }
-  }
-
-  clickSave(): void {
-    byTestId("plant-save").click();
-  }
-
-  clickCancel(): void {
-    byTestId("plant-cancel").click();
   }
 
   readFieldErrorInfo(field: PlantFormField): Cypress.Chainable<FieldErrorInfo> {
@@ -169,6 +168,16 @@ export class PlantFormPage {
           };
         }),
       );
+  }
+
+  readNotFoundState(): Cypress.Chainable<NotFoundState> {
+    return cy.get(SELECTORS.notFound).then(($notFound) =>
+      cy.get(SELECTORS.formCard).then(($formCard) => ({
+        visible: $notFound.is(":visible"),
+        message: $notFound.text().trim(),
+        formVisible: $formCard.is(":visible"),
+      })),
+    );
   }
 }
 
