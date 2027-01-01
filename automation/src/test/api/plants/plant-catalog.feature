@@ -5,19 +5,47 @@ Feature: Public plant catalog API
   Scenario: Guest receives the first 12 plants and paging details by default
     When I request the plant list without query parameters
     Then the response is 200 with message "Plants retrieved successfully"
-    And the first page contains 12 plants with the expected paging details
+    And the plant page shows:
+      | plants        | 12    |
+      | page          | 1     |
+      | size          | 12    |
+      | totalElements | 16    |
+      | totalPages    | 2     |
+      | first         | true  |
+      | last          | false |
 
   @TC-CCD-API-002
   Scenario: Guest receives the first page in default name order
     When I request the plant list without query parameters
     Then the response status is 200
-    And the plant names are in the documented default order
+    And the plants are listed in this order:
+      | Aloe Vera       |
+      | Basil Pot       |
+      | Boston Fern     |
+      | Jade Plant      |
+      | Maidenhair Fern |
+      | Mint Pot        |
+      | Test Plant 10   |
+      | Test Plant 11   |
+      | Test Plant 12   |
+      | Test Plant 13   |
+      | Test Plant 14   |
+      | Test Plant 15   |
 
   @TC-CCD-API-003
   Scenario: Guest receives the last four plants when requesting page two
     When I request page 2 of the plant list
     Then the response status is 200
-    And page two contains the documented last four plants
+    And the plant page shows:
+      | plants | 4     |
+      | page   | 2     |
+      | first  | false |
+      | last   | true  |
+    And the plants are listed in this order:
+      | Test Plant 16 |
+      | Test Plant 7  |
+      | Test Plant 8  |
+      | Test Plant 9  |
 
   @TC-CCD-API-004
   Scenario: Guest receives a clear error for page zero
@@ -45,7 +73,7 @@ Feature: Public plant catalog API
 
   @TC-CCD-API-008
   Scenario: Guest search treats percent as a normal character
-    When I search the plant list for the percent character
+    When I search the plant list for "%"
     Then the response status is 200
     And no plants match the percent character
 
@@ -59,32 +87,47 @@ Feature: Public plant catalog API
   Scenario: Guest can sort by descending price and limit the page size
     When I request three plants sorted by descending price
     Then the response status is 200
-    And the three highest-priced plants are returned in order
+    And the plants are listed with these prices:
+      | name            | price |
+      | Maidenhair Fern | 30    |
+      | Jade Plant      | 25    |
+      | Boston Fern     | 18.75 |
 
-  @TC-CCD-API-011
-  Scenario: Boston Fern reports low stock and the remaining quantity
-    When I search the plant list for "Boston Fern"
+  Scenario Outline: <plant> with <stock> in stock is shown as "<label>"
+    When I search the plant list for "<plant>"
     Then the response status is 200
-    And Boston Fern reports low stock with four available
+    And "<plant>" has stock status "<status>" and label "<label>"
+    And "<plant>" shows available quantity "<shown quantity>"
+    And "<plant>" can be bought: "<can buy>"
 
-  @TC-CCD-API-012
-  Scenario: Jade Plant hides the exact quantity at the in-stock threshold
-    When I search the plant list for "Jade Plant"
-    Then the response status is 200
-    And Jade Plant reports in stock without revealing its quantity
+    @TC-CCD-API-011
+    Examples: Low stock shows the remaining quantity
+      | plant       | stock | status    | label       | shown quantity | can buy |
+      | Boston Fern | 4     | LOW_STOCK | Only 4 left | 4              | yes     |
 
-  @TC-CCD-API-013
-  Scenario: Basil Pot is not available when its quantity is zero
-    When I search the plant list for "Basil Pot"
-    Then the response status is 200
-    And Basil Pot reports out of stock and hides its quantity
+    @TC-CCD-API-012
+    Examples: The in-stock threshold hides the quantity
+      | plant      | stock | status   | label    | shown quantity | can buy |
+      | Jade Plant | 5     | IN_STOCK | In Stock | hidden         | yes     |
+
+    @TC-CCD-API-013
+    Examples: Zero stock cannot be bought and hides the quantity
+      | plant     | stock | status       | label        | shown quantity | can buy |
+      | Basil Pot | 0     | OUT_OF_STOCK | Out of Stock | hidden         | no      |
 
   @TC-CCD-API-014
   Scenario: Client token can retrieve Aloe Vera details
     Given the user is authenticated as a Client
     When I request Aloe Vera details with that token
     Then the response is 200 with message "Plant retrieved successfully"
-    And Aloe Vera details include its category path, price, and stock status
+    And the plant details include:
+      | name               | Aloe Vera          |
+      | categoryName       | Succulent          |
+      | parentCategoryName | Indoor             |
+      | categoryPath       | Indoor > Succulent |
+      | price              | 12.5               |
+      | stockStatus        | IN_STOCK           |
+      | canBuy             | true               |
 
   @TC-CCD-API-015
   Scenario: Guest receives not found for a missing plant ID
