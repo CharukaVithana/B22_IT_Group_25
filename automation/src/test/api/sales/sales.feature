@@ -13,7 +13,7 @@ Feature: Admin sales via API
     And that sale is in the list
     And at most 10 sales are returned, newest first
     And every sale shows its plant, quantity, prices, date and customer
-    
+
   @TC-ASD-API-06
   Scenario: Reject a start date after the end date
     When I request sales from "2026-11-20" to "2026-11-10"
@@ -37,7 +37,6 @@ Feature: Admin sales via API
     When I delete sale ID 99999999
     Then the response is 404 with message "Sale not found"
 
-    
   @TC-ASD-API-09
   Scenario: A valid sale is saved and reduces the stock
     Given a plant priced 12.50 has 10 in stock
@@ -54,21 +53,22 @@ Feature: Admin sales via API
     And the plant stock is 0
     And the plant is not in the in-stock list
 
-  @TC-ASD-API-11
-  Scenario: Reject a quantity above the available stock
+  Scenario Outline: Reject a sale of <quantity> when 8 are in stock
     Given a plant priced 12.50 has 8 in stock
-    When I sell 9 of that plant
+    When I sell <quantity> of that plant
     Then the response is 400 with message "Validation failed"
-    And the "quantity" error is "Only 8 items available in stock"
+    And the "quantity" error is "<error>"
     And the plant stock is 8
 
-  @TC-ASD-API-12
-  Scenario: Reject a decimal quantity
-    Given a plant priced 12.50 has 8 in stock
-    When I sell 1.5 of that plant
-    Then the response is 400 with message "Validation failed"
-    And the "quantity" error is "Quantity must be a whole number"
-    And the plant stock is 8
+    @TC-ASD-API-11
+    Examples: More than the stock
+      | quantity | error                           |
+      |        9 | Only 8 items available in stock |
+
+    @TC-ASD-API-12
+    Examples: Not a whole number
+      | quantity | error                           |
+      |      1.5 | Quantity must be a whole number |
 
   @TC-ASD-API-14
   Scenario: Reject a sale of an out-of-stock plant
@@ -85,7 +85,6 @@ Feature: Admin sales via API
     Then the response is 200 with message "Sale deleted successfully"
     And the plant stock is 10
 
-
   @TC-ASD-API-07
   Scenario: Filter sales by a single day
     Given a plant priced 12.50 has 10 in stock
@@ -97,3 +96,9 @@ Feature: Admin sales via API
     When I request the sales made yesterday
     Then the response is 200 with message "Sales retrieved successfully"
     And that sale is not in the list
+
+  
+  @TC-ASD-API-17 @known-bug
+  Scenario: Filter sales by 29 February in a leap year
+    When I request sales from "2024-02-29" to "2024-02-29"
+    Then the response is 200 with message "Sales retrieved successfully"

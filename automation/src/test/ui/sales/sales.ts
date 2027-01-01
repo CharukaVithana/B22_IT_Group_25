@@ -212,18 +212,16 @@ Then("the Sell Plant button is shown", () => {
 });
 
 Then("the Admin sale shows the customer {string}", (customer: string) => {
-  salesPage
-    .row(adminSaleId)
-    .find(".sale-customer")
-    .should("have.text", customer);
+  salesPage.readSale(adminSaleId).then((sale) => {
+    expect(sale.customer).to.equal(customer);
+  });
 });
 
 Then("the Client purchase shows the Client's username", () => {
   const username = Cypress.env("CLIENT_USERNAME") ?? "user";
-  salesPage
-    .row(clientSaleId)
-    .find(".sale-customer")
-    .should("have.text", username);
+  salesPage.readSale(clientSaleId).then((sale) => {
+    expect(sale.customer).to.equal(username);
+  });
 });
 
 Then("no sales are listed and the message is {string}", (message: string) => {
@@ -288,10 +286,9 @@ Then(
     plantListPage.visit();
     plantListPage.searchByName(plant.name);
     plantListPage.rows().should("have.length", 1);
-    plantListPage
-      .rows()
-      .find(".quantity-value")
-      .should("have.text", String(quantity));
+    plantListPage.readRowSnapshots().then(([row]) => {
+      expect(row.quantity).to.equal(String(quantity));
+    });
   },
 );
 

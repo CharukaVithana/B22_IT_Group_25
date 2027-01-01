@@ -9,7 +9,9 @@ Given("I am on the Admin login page", () => {
 When("I log in as the Admin", () => {
   cy.fixture("admin").then((admin) => {
     loginPage.username().type(Cypress.env("ADMIN_USERNAME") ?? admin.username);
-    loginPage.password().type(Cypress.env("ADMIN_PASSWORD") ?? admin.password, { log: false });
+    loginPage
+      .password()
+      .type(Cypress.env("ADMIN_PASSWORD") ?? admin.password, { log: false });
     loginPage.submit();
   });
 });
@@ -24,11 +26,22 @@ Then("the dashboard opens with Dashboard highlighted in the menu", () => {
 });
 
 Then("the Categories, Plants, Sales and Client Users cards are shown", () => {
-  dashboardPage.cardTitles().should("be.visible").then(($titles) => {
-    const titles = Array.from($titles, (title) => title.textContent);
-    expect(titles).to.deep.equal(["Categories", "Plants", "Sales", "Client Users"]);
-  });
-  dashboardPage.totalSales().invoke("text").should("match", /^[\d,]+$/);
+  dashboardPage
+    .cardTitles()
+    .should("be.visible")
+    .then(($titles) => {
+      const titles = Array.from($titles, (title) => title.textContent);
+      expect(titles).to.deep.equal([
+        "Categories",
+        "Plants",
+        "Sales",
+        "Client Users",
+      ]);
+    });
+  dashboardPage
+    .totalSales()
+    .invoke("text")
+    .should("match", /^[\d,]+$/);
 });
 
 Then("the Admin login page is shown", () => {
@@ -38,4 +51,13 @@ Then("the Admin login page is shown", () => {
 
 Then("no dashboard data is shown", () => {
   dashboardPage.totalSales().should("not.exist");
+});
+
+When("I click View users on the dashboard", () => {
+  loginPage.waitForPathname("/admin/dashboard");
+  dashboardPage.openUsers();
+});
+
+Then("the Users page opens", () => {
+  loginPage.waitForPathname("/admin/users");
 });
