@@ -1,4 +1,4 @@
-import { categories, Category, login, request } from "../../main/api/categories.client";
+import { Category, createCategory, deleteCategory, listCategories, login } from "../../main/api/categories.client";
 import { createPlant, deletePlant, listPlants, Plant } from "../../main/api/plants.client";
 import { readEnvelope, readPlantPage } from "./plants";
 
@@ -41,7 +41,7 @@ function readPlants(token: string): Cypress.Chainable<Plant[]> {
 }
 
 function readCategories(token: string): Cypress.Chainable<Category[]> {
-  return request("GET", categories, token, undefined, { size: 100 }).then(({ status, body }) => {
+  return listCategories(token, { size: 100 }).then(({ status, body }) => {
     expect(status, "Read categories").to.equal(200);
     return body.data.content as Category[];
   });
@@ -62,7 +62,7 @@ export function deleteCatalog(): void {
       const matches = found.filter(isCatalogCategory)
         .sort((a, b) => Number(b.parentId != null) - Number(a.parentId != null));
       matches.forEach(({ id, name }) => {
-        request("DELETE", `${categories}/${id}`, token).then(({ status }) => {
+        deleteCategory(token, id).then(({ status }) => {
           expect(status, `Delete catalog category "${name}"`).to.equal(200);
         });
       });
@@ -86,7 +86,7 @@ export function createCatalog(): void {
     const categoryIds = new Map<string, number>();
     catalogCategories.forEach(({ name, parent }) => {
       cy.then(() =>
-        request("POST", categories, token, { name, parentId: parent ? categoryIds.get(parent) : null }),
+        createCategory(token, { name, parentId: parent ? categoryIds.get(parent)! : null }),
       ).then(({ status, body }) => {
         expect(status, `Create catalog category "${name}"`).to.equal(201);
         categoryIds.set(name, body.data.id);
