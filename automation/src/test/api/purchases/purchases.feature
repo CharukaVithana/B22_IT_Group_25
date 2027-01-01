@@ -74,7 +74,7 @@ Feature: Client plant purchase validation and buy-info via API
     And the seeded plant still has 5 units in stock
     And Admin Sales lists the created purchase for the client with unit price 250 and total price 750
 
-  @TC-PUR-API-010
+  @TC-PUR-API-010 @known-bug @BUG_008
   Scenario: Return an empty purchase history when the client has no purchases
     When the client requests their purchase history
     Then the purchase API response status is 200 and success is true

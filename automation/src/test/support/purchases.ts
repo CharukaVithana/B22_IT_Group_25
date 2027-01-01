@@ -173,9 +173,9 @@ export class PurchaseWorld {
 
     const deleteTrackedAndRemaining = () => {
       deleteInReverse(this.ownedSaleIds, "/api/admin/sales", [200, 404]);
-      deleteInReverse(this.ownedPlantIds, "/api/admin/plants", [200, 404, 409]);
-      deleteInReverse(this.ownedSubCategoryIds, "/api/admin/categories", [200, 404, 409]);
-      deleteInReverse(this.ownedMainCategoryIds, "/api/admin/categories", [200, 404, 409]);
+      deleteInReverse(this.ownedPlantIds, "/api/admin/plants", [200, 404]);
+      deleteInReverse(this.ownedSubCategoryIds, "/api/admin/categories", [200, 404]);
+      deleteInReverse(this.ownedMainCategoryIds, "/api/admin/categories", [200, 404]);
     };
 
     if (this.client?.username) {

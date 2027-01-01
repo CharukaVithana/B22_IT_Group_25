@@ -1,6 +1,6 @@
 import { Before, DataTable, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
-import { listPurchases } from "../../../main/api/purchases.client";
 import { formatColomboDateTime } from "../../../main/support/date-format";
+import { appPage } from "../../../main/ui/pages/app.page";
 import { BuyPlantPage } from "../../../main/ui/pages/buy-plant.page";
 import { MyPurchasesPage, PurchaseRowData } from "../../../main/ui/pages/my-purchases.page";
 import { PurchaseWorld } from "../../support/purchases";
@@ -96,6 +96,7 @@ Then("Buy Plant shows {string} with a visible Back to Catalog link", (expectedMe
 });
 
 Then("the browser navigates to {string}", (expectedPath: string) => {
+  appPage.waitForPathname(expectedPath);
   return buyPlantPage.currentPathname().then((pathname) => {
     expect(pathname, "pathname").to.equal(expectedPath);
   });
@@ -118,9 +119,10 @@ Then(
 );
 
 Then("the client remains on the Buy Plant page", () => {
-  const plant = world.requirePlant();
+  const expectedPath = `/client/plants/${world.requirePlant().id}/buy`;
+  appPage.waitForPathname(expectedPath);
   return buyPlantPage.currentPathname().then((pathname) => {
-    expect(pathname, "still on Buy Plant").to.equal(`/client/plants/${plant.id}/buy`);
+    expect(pathname, "still on Buy Plant").to.equal(expectedPath);
   });
 });
 
@@ -137,9 +139,10 @@ Then(
 );
 
 Then("the browser returns to the seeded plant details page", () => {
-  const plant = world.requirePlant();
+  const expectedPath = `/client/plants/${world.requirePlant().id}`;
+  appPage.waitForPathname(expectedPath);
   return buyPlantPage.currentPathname().then((pathname) => {
-    expect(pathname, "plant details pathname").to.equal(`/client/plants/${plant.id}`);
+    expect(pathname, "plant details pathname").to.equal(expectedPath);
   });
 });
 
@@ -154,7 +157,7 @@ When(
 );
 
 When("the client attempts confirmation on Buy Plant without refreshing", () => {
-  buyPlantPage.submitIfEnabled();
+  buyPlantPage.confirmPurchase();
 });
 
 When("the client opens My Purchases", () => {
@@ -168,9 +171,10 @@ When("the client clicks Browse plants on My Purchases", () => {
 Then(
   "Buy Plant remains open with error {string} and refreshed stock {string}",
   (expectedError: string, expectedStock: string) => {
-    const plant = world.requirePlant();
+    const expectedPath = `/client/plants/${world.requirePlant().id}/buy`;
+    appPage.waitForPathname(expectedPath);
     return buyPlantPage.currentPathname().then((pathname) => {
-      expect(pathname, "still on Buy Plant").to.equal(`/client/plants/${plant.id}/buy`);
+      expect(pathname, "still on Buy Plant").to.equal(expectedPath);
       return buyPlantPage.readQuantityValidation().then((validation) => {
         expect(validation.errorText, "stale-stock error").to.equal(expectedError);
         return buyPlantPage.readFormSummary().then((summary) => {
@@ -194,10 +198,6 @@ Then(
     const plant = world.requirePlant();
     return myPurchasesPage.readRows().then((rows) => {
       expectPurchaseRow(rows, plant.name, expectedQty, expectedUnitPrice, expectedTotalPrice);
-      return listPurchases(world.client.token).then((res) => {
-        const created = res.body.data?.content.find((r) => r.plantName === plant.name);
-        world.trackSale(created?.id);
-      });
     });
   },
 );

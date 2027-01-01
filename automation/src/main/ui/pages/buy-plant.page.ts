@@ -36,6 +36,12 @@ export class BuyPlantPage {
     }
   }
 
+  confirmPurchase(): void {
+    cy.intercept("POST", "/api/client/purchases").as("submitPurchase");
+    cy.get(this.confirmButton).should("be.visible").and("not.be.disabled").click();
+    cy.wait("@submitPurchase");
+  }
+
   submitIfEnabled(): void {
     cy.get(this.confirmButton).then(($btn) => {
       if (!$btn.is(":disabled")) {
@@ -72,6 +78,7 @@ export class BuyPlantPage {
     errorText: string;
     totalPrice: string;
   }> {
+    cy.get(this.quantityError).should("be.visible");
     return cy.get(this.buyCard).should("be.visible").then(($card) => ({
       errorText: $card.find(this.quantityError).text().trim(),
       totalPrice: $card.find(this.totalPrice).text().trim(),
