@@ -4,7 +4,21 @@ import { confirmationDialog } from "./confirmation-dialog.page";
 export const plantListPath = "/admin/plants";
 export const adminLoginPath = "/admin/login";
 
-const byTestId = (id: string) => cy.get(`[data-testid="${id}"]`);
+const SELECTORS = {
+  addPlant: '[data-testid="add-plant"]',
+  table: '[data-testid="plants-table"]',
+  headers: "#plants-table thead th",
+  tbody: "#plants-body",
+  rows: "#plants-body tr[data-id]",
+  empty: '[data-testid="plants-empty"]',
+  pagination: '[data-testid="pagination"]',
+  alert: '[data-testid="page-alert"] .alert',
+  search: '[data-testid="plant-search"]',
+  searchButton: '[data-testid="plant-search-button"]',
+  categoryFilter: '[data-testid="plant-category-filter"]',
+  plantForm: '[data-testid="plant-form"]',
+  loginUsername: '[data-testid="login-username"]',
+} as const;
 
 export interface PlantRowSnapshot {
   id: number;
@@ -16,6 +30,27 @@ export interface PlantRowSnapshot {
   hasLowBadge: boolean;
   hasEditAction: boolean;
   hasDeleteAction: boolean;
+}
+
+export interface AddButtonInfo {
+  visible: boolean;
+  text: string;
+}
+
+export interface EmptyStateInfo {
+  visible: boolean;
+  text: string;
+}
+
+export interface AlertInfo {
+  visible: boolean;
+  text: string;
+  isError: boolean;
+}
+
+export interface GuestRedirectState {
+  pathname: string;
+  tableExists: boolean;
 }
 
 function parseRow(row: HTMLTableRowElement): PlantRowSnapshot {
@@ -33,7 +68,37 @@ function parseRow(row: HTMLTableRowElement): PlantRowSnapshot {
   };
 }
 
+function extractRenderedCount(body: unknown): number | undefined {
+  if (typeof body !== "object" || body === null) {
+    return undefined;
+  }
+  const data = (body as { data?: unknown }).data;
+  if (typeof data !== "object" || data === null) {
+    return undefined;
+  }
+  const content = (data as { content?: unknown }).content;
+  return Array.isArray(content) ? content.length : undefined;
+}
+
 export class PlantListPage {
+  private waitForTableRendered(expectedRenderedRows?: number): void {
+    cy.get(SELECTORS.tbody).should("not.contain.text", "Loading");
+    if (expectedRenderedRows === 0) {
+      cy.get(SELECTORS.rows).should("not.exist");
+      cy.get(SELECTORS.empty).should("be.visible");
+    } else if (typeof expectedRenderedRows === "number") {
+      cy.get(SELECTORS.rows).should("have.length", expectedRenderedRows);
+    }
+  }
+
+  private waitForListReload(alias: string, action: () => void): void {
+    cy.intercept("GET", "/api/admin/plants*").as(alias);
+    action();
+    cy.wait(`@${alias}`).then((interception) => {
+      this.waitForTableRendered(extractRenderedCount(interception.response?.body));
+    });
+  }
+
   loginAsAdmin(): Cypress.Chainable<void> {
     return cy.loginToAdminApp();
   }
@@ -54,140 +119,62 @@ export class PlantListPage {
     });
   }
 
-  visit(): void {
-    cy.intercept("GET", "/api/admin/plants*").as("loadPlants");
+  open(): void {
+    this.waitForListReload("loadPlants", () => {
+      cy.visit(plantListPath);
+    });
+  }
+
+  openAsGuest(): void {
     cy.visit(plantListPath);
-    cy.wait("@loadPlants");
+    cy.get(SELECTORS.loginUsername).should("be.visible");
   }
 
-  visitAsGuest(): void {
-    cy.visit(plantListPath);
+  openAddPlant(): void {
+    cy.intercept("GET", "/api/admin/categories/sub").as("loadSubCategories");
+    cy.get(SELECTORS.addPlant).click();
+    cy.wait("@loadSubCategories");
+    cy.get(SELECTORS.plantForm).should("be.visible");
   }
 
-  assertOnListPage(): void {
-    appPage.waitForPathname(plantListPath);
-  }
-
-  assertRedirectedToLogin(): void {
-    appPage.waitForPathname(adminLoginPath);
-    byTestId("plants-table").should("not.exist");
-  }
-
-  addPlantButton() {
-    return byTestId("add-plant");
-  }
-
-  clickAddPlant(): void {
-    this.addPlantButton().click();
-  }
-
-  tableHeaders() {
-    return cy.get("#plants-table thead th");
-  }
-
-  rows() {
-    return cy.get<HTMLTableRowElement>("#plants-body tr[data-id]");
-  }
-
-  readRowSnapshots(): Cypress.Chainable<PlantRowSnapshot[]> {
-    return this.rows().then(($rows) => Array.from($rows, parseRow));
-  }
-
-  readVisiblePlantNames(): Cypress.Chainable<string[]> {
-    return cy
-      .get("#plants-body")
-      .should("not.contain.text", "Loading")
-      .then(($tbody) =>
-        Array.from($tbody.find("tr[data-id] .plant-name"), (el) => el.textContent?.trim() ?? ""),
-      );
-  }
-
-  waitUntilPlantAbsent(name: string): Cypress.Chainable<string[]> {
-    return cy
-      .get("#plants-body")
-      .should("not.contain.text", "Loading")
-      .should(($tbody) => {
-        const names = Array.from(
-          $tbody.find("tr[data-id] .plant-name"),
-          (el) => el.textContent?.trim() ?? "",
-        );
-        if (names.includes(name)) {
-          throw new Error(`Waiting for "${name}" to be removed from table`);
-        }
-      })
-      .then(($tbody) =>
-        Array.from($tbody.find("tr[data-id] .plant-name"), (el) => el.textContent?.trim() ?? ""),
-      );
-  }
-
-  assertRowCount(expected: number): void {
-    if (expected === 0) {
-      this.rows().should("not.exist");
-    } else {
-      this.rows().should("have.length", expected);
-    }
-  }
-
-  emptyMessage() {
-    return byTestId("plants-empty");
-  }
-
-  summary() {
-    return byTestId("list-summary");
-  }
-
-  pagination() {
-    return byTestId("pagination");
-  }
-
-  alert() {
-    return byTestId("page-alert").find(".alert");
+  openEditForPlant(id: number): void {
+    cy.intercept("GET", `/api/admin/plants/${id}`).as("loadEditPlant");
+    cy.intercept("GET", "/api/admin/categories/sub").as("loadSubCategories");
+    cy.get(`#plants-body tr[data-id="${id}"] .btn-edit`).click();
+    cy.wait("@loadEditPlant");
+    cy.wait("@loadSubCategories");
+    cy.get(SELECTORS.plantForm).should("be.visible");
   }
 
   searchByName(term: string): void {
-    cy.intercept("GET", "/api/admin/plants*").as("searchPlants");
-    byTestId("plant-search").clear().type(term);
-    byTestId("plant-search-button").click();
-    cy.wait("@searchPlants");
+    this.waitForListReload("searchPlants", () => {
+      cy.get(SELECTORS.search).clear().type(term);
+      cy.get(SELECTORS.searchButton).click();
+    });
   }
 
   selectCategoryFilter(label: string): void {
-    cy.intercept("GET", "/api/admin/plants*").as("filterPlants");
-    byTestId("plant-category-filter").find("option").should("have.length.greaterThan", 1);
-    byTestId("plant-category-filter").select(label);
-    cy.wait("@filterPlants");
+    cy.get(SELECTORS.categoryFilter).find("option").should("have.length.greaterThan", 1);
+    this.waitForListReload("filterPlants", () => {
+      cy.get(SELECTORS.categoryFilter).select(label);
+    });
   }
 
-  clickSortHeader(column: "name" | "price" | "quantity"): void {
-    cy.intercept("GET", "/api/admin/plants*").as("sortPlants");
-    cy.get(`th[data-sort="${column}"] button`).click();
-    cy.wait("@sortPlants");
+  sortBy(column: "name" | "price" | "quantity"): void {
+    this.waitForListReload("sortPlants", () => {
+      cy.get(`th[data-sort="${column}"] button`).click();
+    });
   }
 
   goToPage(pageNumber: number): void {
-    cy.intercept("GET", "/api/admin/plants*").as("paginatePlants");
-    this.pagination().contains("button", String(pageNumber)).click();
-    cy.wait("@paginatePlants");
+    this.waitForListReload("paginatePlants", () => {
+      cy.get(SELECTORS.pagination).contains("button", String(pageNumber)).click();
+    });
   }
 
-  clickEditForPlant(id: number): void {
-    cy.get(`#plants-body tr[data-id="${id}"] .btn-edit`).click();
-  }
-
-  clickDeleteForPlant(id: number): void {
+  openDeleteDialog(id: number): Cypress.Chainable<string> {
     cy.get(`#plants-body tr[data-id="${id}"] .btn-delete`).click();
-  }
-
-  confirmDialog() {
-    return confirmationDialog.dialog();
-  }
-
-  confirmMessage() {
-    return confirmationDialog.message();
-  }
-
-  waitForConfirmDialogReady(): void {
-    confirmationDialog.waitUntilReady();
+    return confirmationDialog.waitUntilReady().then(() => confirmationDialog.readMessage());
   }
 
   cancelDelete(): void {
@@ -196,10 +183,64 @@ export class PlantListPage {
 
   confirmDelete(): void {
     cy.intercept("DELETE", "/api/admin/plants/*").as("deletePlant");
-    cy.intercept("GET", "/api/admin/plants*").as("reloadPlants");
-    confirmationDialog.confirm();
-    cy.wait("@deletePlant");
-    cy.wait("@reloadPlants");
+    this.waitForListReload("reloadPlants", () => {
+      confirmationDialog.confirm();
+      cy.wait("@deletePlant");
+    });
+  }
+
+  readPathname(): Cypress.Chainable<string> {
+    return appPage.pathname();
+  }
+
+  readAddButton(): Cypress.Chainable<AddButtonInfo> {
+    return cy.get(SELECTORS.addPlant).then(($btn) => ({
+      visible: $btn.is(":visible"),
+      text: $btn.text().trim(),
+    }));
+  }
+
+  readHeaderLabels(): Cypress.Chainable<string[]> {
+    return cy
+      .get(SELECTORS.headers)
+      .then(($headers) => Array.from($headers, (el) => el.textContent?.trim() ?? ""));
+  }
+
+  readRows(): Cypress.Chainable<PlantRowSnapshot[]> {
+    return cy
+      .get(SELECTORS.tbody)
+      .should("not.contain.text", "Loading")
+      .then(($tbody) => {
+        const rows = Array.from($tbody.find("tr[data-id]")) as HTMLTableRowElement[];
+        return rows.map(parseRow);
+      });
+  }
+
+  readEmptyMessage(): Cypress.Chainable<EmptyStateInfo> {
+    return cy.get(SELECTORS.empty).then(($el) => ({
+      visible: $el.is(":visible"),
+      text: $el.text().trim(),
+    }));
+  }
+
+  readAlert(): Cypress.Chainable<AlertInfo> {
+    return cy
+      .get(SELECTORS.alert)
+      .should("be.visible")
+      .then(($alert) => ({
+        visible: $alert.is(":visible"),
+        text: $alert.text().trim(),
+        isError: $alert.hasClass("alert-danger"),
+      }));
+  }
+
+  readGuestRedirectState(): Cypress.Chainable<GuestRedirectState> {
+    return appPage.pathname().then((pathname) =>
+      cy.get("body").then(($body) => ({
+        pathname,
+        tableExists: $body.find(SELECTORS.table).length > 0,
+      })),
+    );
   }
 }
 
