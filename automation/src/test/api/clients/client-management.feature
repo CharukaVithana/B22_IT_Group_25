@@ -138,21 +138,6 @@ Feature: Client registration, authentication and account lifecycle
     And the response should contain the client's details with role "CLIENT" and status "ACTIVE"
     And the user list should show the client with role "CLIENT" and status "ACTIVE"
 
-  @known-bug @BUG_010
-  Scenario: A client registered through the API can log in to the Client App
-    Given a client has registered through the API
-    When the client logs in to the Client App
-    Then the response status code should be 200
-    And the response message should be "Login successful"
-    And a login token should be issued to the client
-
-  @known-bug @BUG_010
-  Scenario: A client registered through the API is refused by the Admin App
-    Given a client has registered through the API
-    When the client logs in to the Admin App
-    Then the response status code should be 403
-    And the response message should be "You are not authorized to access the Admin App."
-
   @TC-CRAUM-API-14
   Scenario: Deactivating a client ends the current session
     Given a client has registered on the Client App
@@ -188,3 +173,18 @@ Feature: Client registration, authentication and account lifecycle
     Then the response status code should be 401
     And the response message should be "Your account is inactive. Please contact support."
     But no data should be returned
+
+  @known-bug @BUG_010
+  Scenario: A client registered through the API can log in to the Client App
+    Given a client has registered through the API
+    When the client logs in to the Client App
+    Then the response status code should be 200
+    And the response message should be "Login successful"
+    And a login token should be issued to the client
+
+  @known-bug @BUG_010
+  Scenario: A client registered through the API is refused by the Admin App
+    Given a client has registered through the API
+    When the client logs in to the Admin App
+    Then the response status code should be 403
+    And the response message should be "You are not authorized to access the Admin App."
