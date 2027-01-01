@@ -18,7 +18,7 @@ Feature: Admin sales via UI
     Then the Plant error is "Plant is required" in red
     And the Quantity error is "Quantity is required" in red
     And I stay on the Sell Plant page and no sale is created
-    
+
   @TC-ASD-UI-03
   Scenario: The sales list shows ten sales per page, newest first
     Given a plant priced 12.50 has 20 in stock

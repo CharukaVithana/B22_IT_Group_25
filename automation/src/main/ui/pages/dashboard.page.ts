@@ -5,4 +5,5 @@ export const dashboardPage = {
   cardTitles: () => cy.get("#dashboard-cards .card-title"),
   activeMenuItem: () => cy.get('#admin-menu [aria-current="page"]'),
   totalSales: () => byTestId("dashboard-total-sales"),
+  openUsers: () => byTestId("dashboard-link-users").click(),
 };

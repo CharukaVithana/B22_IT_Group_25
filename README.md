@@ -8,7 +8,7 @@ Group 25 tests the supplied QA Training App JAR with Cypress and Cucumber. See t
 | ------------------- | --------------------------------------------- | ----------------------------------------------- |
 | Akith (224027R)     | Admin Category Management                     | [Run guide](automation/README-akith.md)         |
 | Sakindu (224147J)   | Admin Plant Management                        | [Run guide](automation/README-sakindu.md)       |
-| Garuka (224172F)    | Admin Sales and Dashboard                     | [Manual run guide](automation/README-garuka.md) |
+| Garuka (224172F)    | Admin Sales and Dashboard                     | [Run guide](automation/README-garuka.md) |
 | Tharin (224049K)    | Client Registration and Admin User Management | [Run guide](automation/README-tharin.md)        |
 | Charuka (224204H)   | Client Plant Catalog and Details              | [Run guide](automation/README-charuka.md)       |
 | Sachintha (224100K) | Buy Plant and My Purchases                    | [Run guide](automation/README-sachintha.md)     |

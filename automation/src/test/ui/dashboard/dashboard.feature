@@ -13,3 +13,10 @@ Feature: Admin dashboard via UI
     When I open the dashboard without logging in
     Then the Admin login page is shown
     And no dashboard data is shown
+
+  @TC-ASD-UI-17 @known-bug
+  Scenario: The View users link opens the Users page
+    Given I am on the Admin login page
+    When I log in as the Admin
+    And I click View users on the dashboard
+    Then the Users page opens
