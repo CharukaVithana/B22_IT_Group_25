@@ -212,3 +212,22 @@ export function deleteSale(
     token,
   });
 }
+const publicPlants = "/api/client/public/plants";
+const publicCategories = "/api/client/public/categories";
+
+function get(url: string, token?: string, qs?: PlantListQuery) {
+  return cy.request<unknown>({
+    method: "GET",
+    url,
+    qs,
+    headers: token ? {Authorization: "Bearer " + token} : {},
+    failOnStatusCode: false,
+    log: false,
+  });
+}
+
+export const plants = {
+  list: (query?: PlantListQuery) => get(publicPlants, undefined, query),
+  categories: () => get(publicCategories),
+  byId: (id: number | string, token?: string) => get(publicPlants + "/" + id, token),
+};
