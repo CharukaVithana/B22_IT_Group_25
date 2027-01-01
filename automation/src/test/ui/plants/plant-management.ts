@@ -1,6 +1,7 @@
 import { Before, DataTable, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
 import { PlantFormField, plantFormPage } from "../../../main/ui/pages/plant-form.page";
 import { plantListPage, PlantRowSnapshot } from "../../../main/ui/pages/plant-list.page";
+import { parseCategorySpecs } from "../../support/category-spec";
 import { PlantWorld } from "../../support/plants";
 
 let world: PlantWorld;
@@ -38,11 +39,7 @@ Given("the browser has no admin session", () => {
 });
 
 Given(/^the UI plant categories are (.+)$/, (entries: string) => {
-  const parsed = entries.split(", ").map((entry) => {
-    const [name, parent] = entry.split("/");
-    return { name, parent };
-  });
-  world.seedCategories(parsed);
+  world.seedCategories(parseCategorySpecs(entries));
 });
 
 Given(
@@ -285,14 +282,6 @@ Then("the Add Plant page opens with category option {string} and excludes main c
     expect(options).to.include(subCategory);
     expect(options).not.to.include(mainCategory);
   });
-});
-
-Then("the browser remains on the Add Plant page", () => {
-  plantFormPage.assertOnAddPage();
-});
-
-Then("the browser returns to the admin plant list", () => {
-  plantListPage.assertOnListPage();
 });
 
 Then(

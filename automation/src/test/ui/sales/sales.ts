@@ -5,6 +5,7 @@ import {
   Then,
 } from "@badeball/cypress-cucumber-preprocessor";
 import { Plant } from "../../../main/api/plants.client";
+import { appPage } from "../../../main/ui/pages/app.page";
 import { plantListPage } from "../../../main/ui/pages/plant-list.page";
 import { salesPage } from "../../../main/ui/pages/sales.page";
 import { sellPlantPage } from "../../../main/ui/pages/sell-plant.page";
@@ -77,7 +78,7 @@ Then("the Quantity error is {string} in red", (message: string) => {
 });
 
 Then("I stay on the Sell Plant page and no sale is created", () => {
-  cy.location("pathname").should("equal", "/admin/sales/new");
+  appPage.waitForPathname("/admin/sales/new");
   sellPlantPage.saleRequests().should("have.length", 0);
 });
 
@@ -175,7 +176,6 @@ When("I sort by Total price", () => {
 
 When("I delete the Admin sale and confirm", () => {
   salesPage.clickDelete(adminSaleId);
-  plantListPage.waitForConfirmDialogReady();
   salesPage.confirmDelete();
 });
 
@@ -319,7 +319,7 @@ Then(
       adminSaleId = response!.body.data.id;
       world.createdSaleIds.push(adminSaleId);
     });
-    cy.location("pathname").should("equal", "/admin/sales");
+    appPage.waitForPathname("/admin/sales");
     salesPage.message().should("contain.text", message);
   },
 );
@@ -339,6 +339,6 @@ Then(
 );
 
 Then("I return to the Sales page and no sale is created", () => {
-  cy.location("pathname").should("equal", "/admin/sales");
+  appPage.waitForPathname("/admin/sales");
   sellPlantPage.saleRequests().should("have.length", 0);
 });

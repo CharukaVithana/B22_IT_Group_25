@@ -1,3 +1,5 @@
+import { appPage } from "./app.page";
+
 const username = '[data-testid="login-username"]';
 const password = '[data-testid="login-password"]';
 const submit = '[data-testid="login-submit"]';
@@ -11,6 +13,6 @@ export const loginPage = {
   password: () => cy.get(password),
   submit: () => cy.get(submit).click(),
   readMessageText: () => cy.get(alert).then(($alert) => $alert.text().trim()),
-  waitForPathname: (pathname: string) => cy.location("pathname").should("equal", pathname),
+  waitForPathname: (pathname: string) => appPage.waitForPathname(pathname),
   message: () => cy.get(alert),
 };

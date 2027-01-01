@@ -1,7 +1,10 @@
 import {Before, Given, When, Then} from "@badeball/cypress-cucumber-preprocessor";
 import {categories, login} from "../../../main/api/categories.client";
+import {appPage} from "../../../main/ui/pages/app.page";
+import {confirmationDialog} from "../../../main/ui/pages/confirmation-dialog.page";
 import {form, list, listPath} from "../../../main/ui/pages/categories.page";
 import {CategoryWorld} from "../../support/categories";
+import {parseCategorySpecs} from "../../support/category-spec";
 
 let world: CategoryWorld;
 Before(() => { world = new CategoryWorld(); });
@@ -18,8 +21,7 @@ Given("an admin is using the isolated category test database", () => {
   });
 });
 Given(/^the fixture is (.+)$/, (entries: string) => {
-  entries.split(", ").forEach(entry => {
-    const [name, parent] = entry.split("/");
+  parseCategorySpecs(entries).forEach(({name, parent}) => {
     cy.then(() => world.seed(name, parent));
   });
 });
@@ -57,7 +59,7 @@ function formHeading(title: string) {
 function mainSelected() {
   form.selectedParent().should("have.text", "None (main category)");
 }
-function onList() { cy.location("pathname").should("equal", listPath); }
+function onList() { appPage.waitForPathname(listPath); }
 function numberedRows(expected: string[]) {
   names(expected);
   list.rows().should(rows => {
@@ -364,13 +366,12 @@ function openDeleteDialog(name: string) {
 }
 When("I cancel deleting Herbs on page two", () => {
   openDeleteDialog("Herbs");
-  list.cancel().click();
-  list.dialog().should("not.be.visible");
+  confirmationDialog.cancel();
   verifyHerbsLastPage();
 });
 When("I confirm the deletion of {string}", (name: string) => {
   openDeleteDialog(name);
-  list.confirm().click();
+  confirmationDialog.confirm();
 });
 Then("page one returns with ten categories and no paging", () => {
   list.alert().should("contain.text","Category deleted successfully");
