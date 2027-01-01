@@ -26,3 +26,5 @@ automation/cypress/videos/
 automation/cypress/downloads/
 automation/cypress.env.json
 automation/*.tsbuildinfo
+automation/allure-results/
+automation/allure-report/
