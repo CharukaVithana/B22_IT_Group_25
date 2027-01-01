@@ -17,10 +17,6 @@ export class AuthClient {
     return request<LoginData>("POST", "/api/client/public/auth/login", undefined, { username, password });
   }
 
-  loginAdmin(username: string, password: string): Cypress.Chainable<Cypress.Response<ApiEnvelope<LoginData>>> {
-    return request<LoginData>("POST", "/api/admin/auth/login", undefined, { username, password });
-  }
-
   accountDetails(token: string) {
     return request("GET", "/api/client/me", token);
   }

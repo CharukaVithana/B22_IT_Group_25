@@ -5,7 +5,6 @@ const alert = '[data-testid="login-alert"]';
 
 export const loginPage = {
   clientPath: "/client/login",
-  adminPath: "/admin/login",
   open: (path: string) => {
     return cy.visit(path).then(() => cy.get(username).should("be.visible"));
   },

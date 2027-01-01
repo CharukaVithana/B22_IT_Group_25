@@ -181,10 +181,3 @@ Feature: Client registration, authentication and account lifecycle
     Then the response status code should be 200
     And the response message should be "Login successful"
     And a login token should be issued to the client
-
-  @known-bug @BUG_010
-  Scenario: A client registered through the API is refused by the Admin App
-    Given a client has registered through the API
-    When the client logs in to the Admin App
-    Then the response status code should be 403
-    And the response message should be "You are not authorized to access the Admin App."

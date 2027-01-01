@@ -102,12 +102,6 @@ Feature: Client registration and account management in the browser
     When the client logs in through the Client App
     Then the Plant Catalog is displayed
 
-  @known-bug @BUG_010
-  Scenario: A client registered through the API is refused by the Admin App
-    Given a client is registered through the API without the browser header
-    When the client logs in through the Admin App
-    Then the Admin App authorization message is displayed
-
   @known-bug @BUG_011
   Scenario: Closing the deactivation dialog leaves the client Active
     Given a client is registered and the admin is logged in

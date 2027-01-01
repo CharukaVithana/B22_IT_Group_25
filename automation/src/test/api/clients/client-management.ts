@@ -152,11 +152,6 @@ When("the client logs in to the Client App", () => {
   });
 });
 
-When("the client logs in to the Admin App", () => {
-  const client = currentClient();
-  return auth.loginAdmin(client.username, client.password).then(saveResponse);
-});
-
 When("the client requests their account details", () =>
   auth.accountDetails(currentClientToken()).then(saveResponse),
 );

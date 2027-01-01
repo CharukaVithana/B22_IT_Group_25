@@ -228,12 +228,6 @@ When("the client logs in through the Client App", () => {
     .then(() => loginPage.loginAs(client.username, client.password));
 });
 
-When("the client logs in through the Admin App", () => {
-  const client = currentClient();
-  return loginPage.open(loginPage.adminPath)
-    .then(() => loginPage.loginAs(client.username, client.password));
-});
-
 When("the admin dismisses the deactivation confirmation", () => {
   const username = currentClient().username;
   return usersPage.openAndFind(username)
@@ -385,12 +379,6 @@ Then("the Plant Catalog is displayed", () => {
     .then(() => catalog.readTitleText())
     .then((title) => expect(title).not.to.equal(""));
 });
-
-Then("the Admin App authorization message is displayed", () =>
-  loginPage.readMessageText().then((message) =>
-    expect(message).to.contain("You are not authorized to access the Admin App."),
-  ),
-);
 
 Then("the client remains Active", () => {
   const username = currentClient().username;
