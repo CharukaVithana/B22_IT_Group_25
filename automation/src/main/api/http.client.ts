@@ -19,7 +19,7 @@ export function request<T = unknown>(
   method: Cypress.HttpMethod,
   url: string,
   token?: string,
-  body?: object,
+  body?: object | string,
   qs?: Record<string, string | number>,
   headers: Record<string, string> = {},
 ): Cypress.Chainable<Cypress.Response<ApiEnvelope<T>>> {
