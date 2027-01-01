@@ -3,6 +3,7 @@ import { DataTable } from "@cucumber/cucumber";
 import { AuthClient, ClientRegistration } from "../../../main/api/auth.client";
 import { ApiEnvelope } from "../../../main/api/http.client";
 import { UsersClient } from "../../../main/api/users.client";
+import { apiContext } from "../../support/api-context";
 import { ClientWorld } from "../../support/client-world";
 
 const auth = new AuthClient();
@@ -63,6 +64,7 @@ function userRecords(): Record<string, unknown>[] {
 
 function saveResponse(response: Cypress.Response<ApiEnvelope>): void {
   world.response = response;
+  apiContext.setResponse(response);
 }
 
 function register(details: object) {
@@ -174,27 +176,6 @@ When("the admin deactivates the default admin account", () => {
     throw new Error("The admin is not logged in for this scenario");
   }
   return users.setStatus(currentAdminToken(), adminId, "deactivate").then(saveResponse);
-});
-
-Then("the response status code should be {int}", (status: number) => {
-  expect(currentResponse().status).to.equal(status);
-});
-
-Then("the response success flag should be {string}", (expected: string) => {
-  expect(currentResponse().body.success).to.equal(expected === "true");
-});
-
-Then("the response message should be {string}", (message: string) => {
-  expect(currentResponse().body.message).to.equal(message);
-});
-
-Then("the only field error should be {string} for {string}", (message: string, field: string) => {
-  expect(currentResponse().body.errors).to.deep.equal({ [field]: message });
-});
-
-Then("no data should be returned", () => {
-  const data = currentResponse().body.data;
-  expect(data === undefined || data === null).to.equal(true);
 });
 
 Then("no account should be created for the guest", () => {

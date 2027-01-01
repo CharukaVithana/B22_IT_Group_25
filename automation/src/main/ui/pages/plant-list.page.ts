@@ -1,3 +1,6 @@
+import { appPage } from "./app.page";
+import { confirmationDialog } from "./confirmation-dialog.page";
+
 export const plantListPath = "/admin/plants";
 export const adminLoginPath = "/admin/login";
 
@@ -62,11 +65,11 @@ export class PlantListPage {
   }
 
   assertOnListPage(): void {
-    cy.location("pathname").should("equal", plantListPath);
+    appPage.waitForPathname(plantListPath);
   }
 
   assertRedirectedToLogin(): void {
-    cy.location("pathname").should("equal", adminLoginPath);
+    appPage.waitForPathname(adminLoginPath);
     byTestId("plants-table").should("not.exist");
   }
 
@@ -176,42 +179,25 @@ export class PlantListPage {
   }
 
   confirmDialog() {
-    return byTestId("confirm-dialog");
+    return confirmationDialog.dialog();
   }
 
   confirmMessage() {
-    return byTestId("confirm-message");
+    return confirmationDialog.message();
   }
 
   waitForConfirmDialogReady(): void {
-    this.confirmDialog()
-      .should("be.visible")
-      .and("have.class", "show")
-      .and("have.css", "opacity", "1")
-      .and(($el) => {
-        const win = $el[0].ownerDocument.defaultView as
-          | (Window & {
-              bootstrap?: {
-                Modal?: { getInstance: (el: Element) => { _isTransitioning?: boolean } | null };
-              };
-            })
-          | null;
-        const instance = win?.bootstrap?.Modal?.getInstance($el[0]);
-        if (instance?._isTransitioning) {
-          throw new Error("Waiting for confirmation dialog transition to finish");
-        }
-      });
+    confirmationDialog.waitUntilReady();
   }
 
   cancelDelete(): void {
-    byTestId("confirm-cancel").click();
-    this.confirmDialog().should("not.be.visible");
+    confirmationDialog.cancel();
   }
 
   confirmDelete(): void {
     cy.intercept("DELETE", "/api/admin/plants/*").as("deletePlant");
     cy.intercept("GET", "/api/admin/plants*").as("reloadPlants");
-    byTestId("confirm-ok").click();
+    confirmationDialog.confirm();
     cy.wait("@deletePlant");
     cy.wait("@reloadPlants");
   }

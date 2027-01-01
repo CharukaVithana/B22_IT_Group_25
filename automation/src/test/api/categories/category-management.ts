@@ -1,19 +1,17 @@
 import {Before, Given, When, Then} from "@badeball/cypress-cucumber-preprocessor";
-import {Category, login, request} from "../../../main/api/categories.client";
+import {Category, request} from "../../../main/api/categories.client";
+import {apiContext} from "../../support/api-context";
 import {CategoryWorld} from "../../support/categories";
+import {parseCategorySpecs} from "../../support/category-spec";
 
 let world: CategoryWorld;
 Before(() => { world = new CategoryWorld(); });
 // Cypress teardown also runs when a Gherkin step fails.
 afterEach(() => { world?.clean(); });
 
-Given(/^the category API role is (Admin|Client|Guest)$/, (role: "Admin" | "Client" | "Guest") => {
-  if (role !== "Guest") login(role).then(token => { world.token = token; });
-});
 Given("the category database starts empty", () => world.requireEmpty());
 Given(/^the category fixtures are (.+)$/, (entries: string) => {
-  entries.split(", ").forEach(entry => {
-    const [name, parent] = entry.split("/");
+  parseCategorySpecs(entries).forEach(({name, parent}) => {
     cy.then(() => world.seed(name, parent));
   });
 });
@@ -22,6 +20,7 @@ Given("Ferns contains a plant", () => world.seedPlant());
 function capture(response: Cypress.Chainable<Cypress.Response<any>>, creation = false) {
   return response.then(result => {
     world.response = result;
+    apiContext.setResponse(result);
     if (creation) world.track(result.status, result.body.data);
   });
 }
@@ -45,19 +44,6 @@ When("I move {string} under {string}", (name: string, parent: string) =>
 When("I delete Herbs", () => capture(world.call("DELETE", "/" + world.id("Herbs"))));
 When("I request the category list", () => capture(world.call("GET")));
 
-function verifyStatus(status: number) {
-  expect(world.response.status).to.equal(status);
-  expect(world.response.body.success).to.equal(status < 300);
-}
-Then("the status is {int}", verifyStatus);
-Then("the response is {int} with message {string}", (status: number, message: string) => {
-  verifyStatus(status);
-  expect(world.response.body.message).to.equal(message);
-});
-Then(/^the (name|parentId) error is "([^"]+)"$/, (field: string, message: string) => {
-  expect(world.response.body.errors).to.have.property(field, message);
-});
-Then("no category data is returned", () => { expect(world.response.body.data == null).to.equal(true); });
 Then("only Cactus and CactusBlue are returned in order with their parent", () => {
   const rows: Category[] = world.response.body.data.content;
   expect(rows.map(row => row.name)).to.deep.equal(["Cactus", "CactusBlue"]);
@@ -103,20 +89,23 @@ Then("only the original Ferns remains under Indoor", () => {
     expect(r.body.data.content[0]).to.include({id:world.id("Ferns"), name:"Ferns"});
   });
 });
-Then(/^the original categories are unchanged: (.+)$/, (names: string) => {
-  names.split(", ").forEach(name => world.call("GET", "/" + world.id(name)).then(r => {
+function verifyCategoryUnchanged(name: string) {
+  return world.call("GET", "/" + world.id(name)).then(r => {
     expect(r.status).to.equal(200);
     expect(r.body.data).to.deep.equal(world.records.get(name));
-  }));
+  });
+}
+Then(/^the original categories are unchanged: (.+)$/, (names: string) => {
+  names.split(", ").forEach(verifyCategoryUnchanged);
 });
-Then("the assigned plant is unchanged", () => {
-  request("GET", "/api/admin/plants/" + world.plant!.id, world.token).then(r => {
+Then("Ferns and its assigned plant are unchanged", () => {
+  verifyCategoryUnchanged("Ferns");
+  request("GET", "/api/admin/plants/" + world.plant!.id, apiContext.token).then(r => {
     expect(r.status).to.equal(200);
     expect(r.body.data).to.deep.equal(world.plant);
   });
 });
-Then("the response omits data and Herbs cannot be retrieved", () => {
-  expect(world.response.body).not.to.have.property("data");
+Then("Herbs cannot be retrieved", () => {
   world.call("GET", "/" + world.id("Herbs")).then(r => {
     expect(r.status).to.equal(404);
     expect(r.body.message).to.equal("Category not found");

@@ -1,5 +1,6 @@
 import { Before, DataTable, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
-import { ApiRole, PlantWorld, readEnvelope, readPlant, readPlantPage } from "../../support/plants";
+import { parseCategorySpecs } from "../../support/category-spec";
+import { PlantWorld, readEnvelope, readPlant, readPlantPage } from "../../support/plants";
 
 let world: PlantWorld;
 
@@ -37,14 +38,8 @@ function buildRawPlantJson(fields: {
 
 // --- Preconditions ---
 
-Given(/^the plant API role is (Admin|Client|Guest)$/, (role: ApiRole) => world.authenticate(role));
-
 Given(/^the plant categories are (.+)$/, (entries: string) => {
-  const parsed = entries.split(", ").map((entry) => {
-    const [name, parent] = entry.split("/");
-    return { name, parent };
-  });
-  return world.seedCategories(parsed);
+  world.seedCategories(parseCategorySpecs(entries));
 });
 
 Given(
@@ -208,52 +203,6 @@ When("I delete plant {string}", (name: string) => world.submitDeletePlant(world.
 When("I remove the sale and delete plant {string} again", (name: string) =>
   world.removeSeededSale().then(() => world.submitDeletePlant(world.plant(name).id)),
 );
-
-// --- Assertions: Envelope & Errors ---
-
-Then("the plant API status is {int} with message {string}", (status: number, message: string) => {
-  const response = world.requireResponse();
-  expect(response.status).to.equal(status);
-  const envelope = readEnvelope(response);
-  expect(envelope.success).to.equal(status < 300);
-  expect(envelope.message).to.equal(message);
-});
-
-Then("the plant API status is {int} with success {word}", (status: number, expectedSuccess: string) => {
-  const response = world.requireResponse();
-  expect(response.status).to.equal(status);
-  const envelope = readEnvelope(response);
-  expect(envelope.success).to.equal(expectedSuccess === "true");
-  expect(envelope.message).to.be.a("string").and.not.empty;
-});
-
-Then(
-  "the plant validation error for {string} is {string}",
-  (field: string, expectedMessage: string) => {
-    const envelope = readEnvelope(world.requireResponse());
-    expect(envelope.errors, "Response errors object").to.be.an("object");
-    expect(envelope.errors).to.have.property(field, expectedMessage);
-  },
-);
-
-Then("the plant validation errors contain a message for {string}", (field: string) => {
-  const envelope = readEnvelope(world.requireResponse());
-  expect(envelope.errors, "Response errors object").to.be.an("object");
-  expect(envelope.errors?.[field]).to.be.a("string").and.not.empty;
-});
-
-Then(
-  "the plant validation errors contain only {string} with message {string}",
-  (field: string, expectedMessage: string) => {
-    const envelope = readEnvelope(world.requireResponse());
-    expect(envelope.errors).to.deep.equal({ [field]: expectedMessage });
-  },
-);
-
-Then("the plant response omits data", () => {
-  const envelope = readEnvelope(world.requireResponse());
-  expect(envelope).not.to.have.property("data");
-});
 
 // --- Assertions: Plant Data & Persistence ---
 

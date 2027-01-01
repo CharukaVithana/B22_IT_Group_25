@@ -1,3 +1,4 @@
+import { appPage } from "./app.page";
 import { plantListPath } from "./plant-list.page";
 
 export const addPlantPath = `${plantListPath}/add`;
@@ -36,12 +37,12 @@ export class PlantFormPage {
   }
 
   assertOnAddPage(): void {
-    cy.location("pathname").should("equal", addPlantPath);
+    appPage.waitForPathname(addPlantPath);
     byTestId("plant-form").should("be.visible");
   }
 
   assertOnEditPage(id: number): void {
-    cy.location("pathname").should("equal", editPlantPath(id));
+    appPage.waitForPathname(editPlantPath(id));
     byTestId("plant-form").should("be.visible");
   }
 

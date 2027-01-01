@@ -14,7 +14,7 @@ Feature: Client Buy Plant page via UI
     When the client visits Buy Plant directly for invalid plant ID "<plantId>"
     Then Buy Plant shows "Plant not found" with a visible Back to Catalog link
     When the client clicks Back to Catalog
-    Then the browser navigates to "/client/plants"
+    Then the browser is on "/client/plants"
 
     Examples:
       | plantId |
@@ -94,7 +94,7 @@ Feature: Client Buy Plant page via UI
     When the client opens Buy Plant from the seeded plant details page
     Then Buy Plant displays the seeded plant name, unit price "180.00", stock "4", quantity "1", and total "180.00"
     When the client attempts confirmation on Buy Plant without refreshing
-    Then the browser navigates to "/client/purchases"
+    Then the browser is on "/client/purchases"
     And My Purchases displays success message "Purchase completed successfully."
     And My Purchases lists only the seeded plant with quantity "1", unit price "180.00", and total price "180.00"
 
@@ -104,7 +104,7 @@ Feature: Client Buy Plant page via UI
     When the client opens My Purchases
     Then My Purchases shows empty message "You have not made any purchases yet." and a Browse plants link
     When the client clicks Browse plants on My Purchases
-    Then the browser navigates to "/client/plants"
+    Then the browser is on "/client/plants"
 
   @TC-PUR-UI-012 @known-bug @BUG_005
   Scenario: Display purchase details and Sri Lanka local date/time on My Purchases

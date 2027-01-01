@@ -49,11 +49,7 @@ function showError(field: RegistrationField, message: string) {
 }
 
 function assertPathname(expected: string) {
-  return appPage.waitForPathname(expected)
-    .then(() => appPage.pathname())
-    .then((pathname) => {
-      expect(pathname).to.equal(expected);
-    });
+  return appPage.waitForPathname(expected);
 }
 
 Given("a registered client is logged in to the Client App", createAndLogInClient);

@@ -7,6 +7,7 @@ import {
   loginClientAccount,
   PurchaseRecord,
 } from "../../main/api/purchases.client";
+import { apiContext } from "./api-context";
 
 export interface SeededPlant {
   id: number;
@@ -38,9 +39,18 @@ export class PurchaseWorld {
   clientBPurchaseId?: number;
   lastPurchaseUtc = "";
   firstPageQuantities: string[] = [];
-  response!: Cypress.Response<ApiEnvelope<unknown>>;
+  private _response!: Cypress.Response<ApiEnvelope<unknown>>;
   followUpResponse?: Cypress.Response<ApiEnvelope<unknown>>;
   secondResponse?: Cypress.Response<ApiEnvelope<unknown>>;
+
+  get response(): Cypress.Response<ApiEnvelope<unknown>> {
+    return this._response;
+  }
+
+  set response(res: Cypress.Response<ApiEnvelope<unknown>>) {
+    this._response = res;
+    apiContext.setResponse(res);
+  }
 
   private readonly ownedSaleIds: number[] = [];
   private readonly ownedPlantIds: number[] = [];

@@ -105,13 +105,6 @@ Then("Buy Plant shows {string} with a visible Back to Catalog link", (expectedMe
   });
 });
 
-Then("the browser navigates to {string}", (expectedPath: string) => {
-  appPage.waitForPathname(expectedPath);
-  return buyPlantPage.currentPathname().then((pathname) => {
-    expect(pathname, "pathname").to.equal(expectedPath);
-  });
-});
-
 Then("Buy Plant total price updates to {string}", (expectedTotal: string) => {
   return buyPlantPage.readFormSummary().then((summary) => {
     expect(summary.totalPrice, "updated totalPrice").to.equal(expectedTotal);
@@ -129,11 +122,8 @@ Then(
 );
 
 Then("the client remains on the Buy Plant page", () => {
-  const expectedPath = `/client/plants/${world.requirePlant().id}/buy`;
-  appPage.waitForPathname(expectedPath);
-  return buyPlantPage.currentPathname().then((pathname) => {
-    expect(pathname, "still on Buy Plant").to.equal(expectedPath);
-  });
+  const plant = world.requirePlant();
+  return appPage.waitForPathname(`/client/plants/${plant.id}/buy`);
 });
 
 Then(
@@ -149,11 +139,8 @@ Then(
 );
 
 Then("the browser returns to the seeded plant details page", () => {
-  const expectedPath = `/client/plants/${world.requirePlant().id}`;
-  appPage.waitForPathname(expectedPath);
-  return buyPlantPage.currentPathname().then((pathname) => {
-    expect(pathname, "plant details pathname").to.equal(expectedPath);
-  });
+  const plant = world.requirePlant();
+  return appPage.waitForPathname(`/client/plants/${plant.id}`);
 });
 
 When(
@@ -181,10 +168,8 @@ When("the client clicks Browse plants on My Purchases", () => {
 Then(
   "Buy Plant remains open with error {string} and refreshed stock {string}",
   (expectedError: string, expectedStock: string) => {
-    const expectedPath = `/client/plants/${world.requirePlant().id}/buy`;
-    appPage.waitForPathname(expectedPath);
-    return buyPlantPage.currentPathname().then((pathname) => {
-      expect(pathname, "still on Buy Plant").to.equal(expectedPath);
+    const plant = world.requirePlant();
+    return appPage.waitForPathname(`/client/plants/${plant.id}/buy`).then(() => {
       return buyPlantPage.readQuantityValidation().then((validation) => {
         expect(validation.errorText, "stale-stock error").to.equal(expectedError);
         return buyPlantPage.readFormSummary().then((summary) => {

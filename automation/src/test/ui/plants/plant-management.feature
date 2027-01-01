@@ -134,7 +134,7 @@ Feature: Admin plant management via UI
     And I click Add Plant from the plant list
     Then the Add Plant page opens with category option "Cactus" and excludes main category "Indoor"
     When I submit the Add Plant form with name " Aloe Vera ", category "Cactus", price "10.500" and quantity "4"
-    Then the browser returns to the admin plant list
+    Then the browser is on "/admin/plants"
     And the plant page shows alert "Plant created successfully"
     And the plant row "Aloe Vera" displays category "Cactus", price "10.50", quantity "4" and Low badge true
 
@@ -143,7 +143,7 @@ Feature: Admin plant management via UI
     Given an authenticated admin is using the admin plant UI
     When I open the Add Plant form directly
     And I submit the plant form without filling fields
-    Then the browser remains on the Add Plant page
+    Then the browser is on "/admin/plants/add"
     And the red inline error below name is "Plant name is required"
     And the red inline error below category is "Category is required"
     And the red inline error below price is "Price is required"
@@ -156,7 +156,7 @@ Feature: Admin plant management via UI
     And the UI plant "Snake Plant" exists in category "Cactus" with price 15.75 and quantity 10
     When I open the Add Plant form directly
     And I submit the Add Plant form with name "<name>", category "Cactus", price "10.00" and quantity "5"
-    Then the browser remains on the Add Plant page
+    Then the browser is on "/admin/plants/add"
     And the red inline error below name is "<error>"
 
     Examples:
@@ -170,7 +170,7 @@ Feature: Admin plant management via UI
     And the UI plant categories are Indoor, Cactus/Indoor
     When I open the Add Plant form directly
     And I submit the Add Plant form with name "Peace Lily", category "Cactus", price "<price>" and quantity "5"
-    Then the browser remains on the Add Plant page
+    Then the browser is on "/admin/plants/add"
     And the red inline error below price is "<error>"
 
     @TC-APM-UI-012
@@ -191,7 +191,7 @@ Feature: Admin plant management via UI
     And the UI plant categories are Indoor, Cactus/Indoor
     When I open the Add Plant form directly
     And I submit the Add Plant form with name "Peace Lily", category "Cactus", price "15.00" and quantity "<quantity>"
-    Then the browser remains on the Add Plant page
+    Then the browser is on "/admin/plants/add"
     And the red inline error below quantity is "<error>"
 
     Examples:
@@ -205,7 +205,7 @@ Feature: Admin plant management via UI
     And the UI plant categories are Indoor, Cactus/Indoor
     When I open the Add Plant form directly
     And I fill the plant form with name "Peace Lily", category "Cactus", price "15.00", quantity "5" and click Cancel
-    Then the browser returns to the admin plant list
+    Then the browser is on "/admin/plants"
     And the plant list does not contain "Peace Lily"
 
   @TC-APM-UI-014
@@ -217,7 +217,7 @@ Feature: Admin plant management via UI
     And I click Edit on plant "Snake Plant"
     Then the Edit Plant form for "Snake Plant" is pre-filled with category "Cactus", price "15.75" and quantity "10"
     When I update the Edit Plant form to name "Snake Plant XL", category "Fern", price "12.5" and quantity "3" and save
-    Then the browser returns to the admin plant list
+    Then the browser is on "/admin/plants"
     And the plant page shows alert "Plant updated successfully"
     And the plant row "Snake Plant XL" displays category "Fern", price "12.50", quantity "3" and Low badge true
 
@@ -235,5 +235,5 @@ Feature: Admin plant management via UI
     And the UI plant "Snake Plant" exists in category "Cactus" with price 15.75 and quantity 10
     When I open the Edit Plant form for "Snake Plant"
     And I change the Edit Plant price to "99.00" and quantity to "1" and click Cancel
-    Then the browser returns to the admin plant list
+    Then the browser is on "/admin/plants"
     And the plant row "Snake Plant" displays price "15.75", quantity "10" and Low badge false
