@@ -1,8 +1,17 @@
 import {Before, Given, Then, When} from "@badeball/cypress-cucumber-preprocessor";
 import {appPage} from "../../../main/ui/pages/app.page";
 import {catalog, catalogPath} from "../../../main/ui/pages/plant-catalog.page";
+import {createCatalog, deleteCatalog} from "../../support/plant-catalog";
 
 let firstPageIds: string[] = [];
+
+before(() => {
+  createCatalog();
+});
+
+after(() => {
+  deleteCatalog();
+});
 
 Before(() => {
   firstPageIds = [];

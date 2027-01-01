@@ -1,6 +1,7 @@
 import {Before, When, Then} from "@badeball/cypress-cucumber-preprocessor";
 import {plants} from "../../../main/api/plants.client";
 import {apiContext} from "../../support/api-context";
+import {createCatalog, deleteCatalog} from "../../support/plant-catalog";
 
 declare global {
   namespace Mocha {
@@ -14,6 +15,14 @@ declare global {
 }
 
 type JsonRecord = Record<string, unknown>;
+
+before(() => {
+  createCatalog();
+});
+
+after(() => {
+  deleteCatalog();
+});
 
 Before(function () {
   this.plantApiState = {};
