@@ -3,6 +3,7 @@
     "automation/src/test/**/*.feature"
   ],
   "cucumber.glue": [
+    "automation/src/test/common/**/*.ts",
     "automation/src/test/api/**/*.ts",
     "automation/src/test/ui/**/*.ts"
   ]
