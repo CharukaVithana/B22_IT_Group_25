@@ -4,6 +4,7 @@ import { deleteSale, getPlant, Plant, plantsEndpoint } from "../../../main/api/p
 import { listAdminSales } from "../../../main/api/purchases.client";
 import { sellPlant } from "../../../main/api/sales.client";
 import { PlantWorld } from "../../support/plants";
+import { seedSalePlant, sriLankaDay } from "../../support/sales";
 
 let token: string;
 let response: Cypress.Response<any>;
@@ -86,13 +87,7 @@ const sellThatPlant = (quantity: number) =>
   });
 
 Given("a plant priced {float} has {int} in stock", (price: number, stock: number) => {
-  const number = Cypress._.random(10000, 99999);
-  const main = `Main${number}`;
-  const sub = `Sub${number}`;
-
-  world.seedCategory(main);
-  cy.then(() => world.seedCategory(sub, main));
-  cy.then(() => world.seedPlant(`Sale Plant ${number}`, sub, price, stock)).then((created) => {
+  seedSalePlant(world, price, stock).then((created) => {
     plant = created;
   });
 });
@@ -133,8 +128,6 @@ Then("the plant is not in the in-stock list", () => {
   });
 });
 
-const sriLankaDay = (time: number) =>
-  new Date(time + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const oneDay = 24 * 60 * 60 * 1000;
 
 const requestSalesOf = (day: string) =>

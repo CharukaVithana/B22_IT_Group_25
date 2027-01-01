@@ -9,4 +9,10 @@ export const sellPlantPage = {
   plantError: () => byTestId("sell-plant-error"),
   quantityError: () => byTestId("sell-quantity-error"),
   saleRequests: () => cy.get("@createSale.all"),
+  choosePlant: (id: number) => byTestId("sell-plant-select").select(String(id)),
+  chosenPlant: () => byTestId("sell-plant-select").find("option:selected"),
+  enterQuantity: (quantity: number) =>
+    byTestId("sell-quantity").clear().type(String(quantity)),
+  cancel: () => byTestId("sell-cancel").click(),
+  waitForSale: () => cy.wait("@createSale"),
 };
