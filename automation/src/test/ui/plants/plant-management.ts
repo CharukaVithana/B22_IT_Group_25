@@ -1,6 +1,16 @@
 import { Before, DataTable, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
-import { PlantFormField, plantFormPage } from "../../../main/ui/pages/plant-form.page";
-import { plantListPage, PlantRowSnapshot } from "../../../main/ui/pages/plant-list.page";
+import {
+  addPlantPath,
+  editPlantPath,
+  PlantFormField,
+  plantFormPage,
+} from "../../../main/ui/pages/plant-form.page";
+import {
+  adminLoginPath,
+  plantListPage,
+  plantListPath,
+  PlantRowSnapshot,
+} from "../../../main/ui/pages/plant-list.page";
 import { parseCategorySpecs } from "../../support/category-spec";
 import { PlantWorld } from "../../support/plants";
 
@@ -18,7 +28,9 @@ afterEach(() => {
 function findRow(rows: PlantRowSnapshot[], name: string): PlantRowSnapshot {
   const match = rows.find((row) => row.name === name);
   if (!match) {
-    throw new Error(`Expected plant row "${name}" in table, found: ${rows.map((r) => r.name).join(", ")}`);
+    throw new Error(
+      `Expected plant row "${name}" in table, found: ${rows.map((r) => r.name).join(", ")}`,
+    );
   }
   return match;
 }
@@ -86,11 +98,11 @@ Given("UI plant ID {int} does not exist", (id: number) => world.verifyPlantAbsen
 // --- Navigation & List Actions ---
 
 When("I open the admin plant list", () => {
-  plantListPage.visit();
+  plantListPage.open();
 });
 
 When("I navigate directly to the admin plant list as a guest", () => {
-  plantListPage.visitAsGuest();
+  plantListPage.openAsGuest();
 });
 
 When("I open page {int} of the admin plant list", (pageNumber: number) => {
@@ -106,40 +118,40 @@ When("I filter the plant list by {string}", (categoryLabel: string) => {
 });
 
 When(/^I click the (name|price|quantity) sort header$/, (column: "name" | "price" | "quantity") => {
-  plantListPage.clickSortHeader(column);
+  plantListPage.sortBy(column);
 });
 
 When("I click Delete on plant {string} and cancel confirmation", (name: string) => {
-  plantListPage.clickDeleteForPlant(world.plant(name).id);
-  plantListPage.waitForConfirmDialogReady();
-  plantListPage.confirmMessage().should("contain.text", name);
-  plantListPage.cancelDelete();
+  plantListPage.openDeleteDialog(world.plant(name).id).then((prompt) => {
+    expect(prompt).to.contain(name);
+    plantListPage.cancelDelete();
+  });
 });
 
 When("I click Delete on plant {string} and confirm deletion", (name: string) => {
-  plantListPage.clickDeleteForPlant(world.plant(name).id);
-  plantListPage.waitForConfirmDialogReady();
-  plantListPage.confirmDelete();
+  plantListPage.openDeleteDialog(world.plant(name).id).then(() => {
+    plantListPage.confirmDelete();
+  });
 });
 
 When("I click Add Plant from the plant list", () => {
-  plantListPage.clickAddPlant();
+  plantListPage.openAddPlant();
 });
 
 When("I open the Add Plant form directly", () => {
-  plantFormPage.visitAdd();
+  plantFormPage.openAdd();
 });
 
 When("I click Edit on plant {string}", (name: string) => {
-  plantListPage.clickEditForPlant(world.plant(name).id);
+  plantListPage.openEditForPlant(world.plant(name).id);
 });
 
 When("I open the Edit Plant form for {string}", (name: string) => {
-  plantFormPage.visitEdit(world.plant(name).id);
+  plantFormPage.openEdit(world.plant(name).id);
 });
 
 When("I navigate directly to the Edit Plant page for nonexistent ID {int}", (id: number) => {
-  plantFormPage.visitEdit(id, true);
+  plantFormPage.openEdit(id, true);
 });
 
 // --- Form Actions ---
@@ -147,77 +159,81 @@ When("I navigate directly to the Edit Plant page for nonexistent ID {int}", (id:
 When(
   "I submit the Add Plant form with name {string}, category {string}, price {string} and quantity {string}",
   (name: string, category: string, price: string, quantity: string) => {
-    plantFormPage.fillForm({
+    plantFormPage.submitPlant({
       name,
       categoryLabel: category || undefined,
       price,
       quantity,
     });
-    plantFormPage.clickSave();
   },
 );
 
 When("I submit the plant form without filling fields", () => {
-  plantFormPage.clickSave();
+  plantFormPage.submitPlant();
 });
 
 When(
   "I update the Edit Plant form to name {string}, category {string}, price {string} and quantity {string} and save",
   (name: string, category: string, price: string, quantity: string) => {
-    plantFormPage.fillForm({ name, categoryLabel: category, price, quantity });
-    plantFormPage.clickSave();
+    plantFormPage.saveAndReturnToList({ name, categoryLabel: category, price, quantity });
   },
 );
 
 When(
   "I fill the plant form with name {string}, category {string}, price {string}, quantity {string} and click Cancel",
   (name: string, category: string, price: string, quantity: string) => {
-    plantFormPage.fillForm({
+    plantFormPage.cancelForm({
       name,
       categoryLabel: category || undefined,
       price,
       quantity,
     });
-    plantFormPage.clickCancel();
   },
 );
 
 When(
   "I change the Edit Plant price to {string} and quantity to {string} and click Cancel",
   (price: string, quantity: string) => {
-    plantFormPage.fillForm({ price, quantity });
-    plantFormPage.clickCancel();
+    plantFormPage.cancelForm({ price, quantity });
   },
 );
 
 // --- List Assertions ---
 
-Then("the plant list shows the Add Plant button, expected columns, and {int} alphabetically sorted rows", (expectedCount: number) => {
-  plantListPage.assertOnListPage();
-  plantListPage.addPlantButton().should("be.visible").and("contain.text", "Add Plant");
-  plantListPage.tableHeaders().then(($headers) => {
-    const labels = Array.from($headers, (el) => el.textContent?.trim() ?? "");
-    expect(labels).to.deep.equal(["Name", "Category", "Price", "Quantity", "Actions"]);
-  });
-  plantListPage.assertRowCount(expectedCount);
-  plantListPage.readRowSnapshots().then((rows) => {
-    const names = rows.map((row) => row.name);
-    expect(names).to.deep.equal([...names].sort((a, b) => a.localeCompare(b)));
-    for (const row of rows) {
-      expect(row.hasEditAction, `Edit action for ${row.name}`).to.equal(true);
-      expect(row.hasDeleteAction, `Delete action for ${row.name}`).to.equal(true);
-    }
-  });
-});
+Then(
+  "the plant list shows the Add Plant button, expected columns, and {int} alphabetically sorted rows",
+  (expectedCount: number) => {
+    plantListPage.readPathname().then((pathname) => {
+      expect(pathname).to.equal(plantListPath);
+    });
+    plantListPage.readAddButton().then((button) => {
+      expect(button.visible, "Add Plant button visible").to.equal(true);
+      expect(button.text).to.contain("Add Plant");
+    });
+    plantListPage.readHeaderLabels().then((labels) => {
+      expect(labels).to.deep.equal(["Name", "Category", "Price", "Quantity", "Actions"]);
+    });
+    plantListPage.readRows().then((rows) => {
+      expect(rows).to.have.length(expectedCount);
+      const names = rows.map((row) => row.name);
+      expect(names).to.deep.equal([...names].sort((a, b) => a.localeCompare(b)));
+      for (const row of rows) {
+        expect(row.hasEditAction, `Edit action for ${row.name}`).to.equal(true);
+        expect(row.hasDeleteAction, `Delete action for ${row.name}`).to.equal(true);
+      }
+    });
+  },
+);
 
 Then("the plant list displays {int} rows", (expectedCount: number) => {
-  plantListPage.assertRowCount(expectedCount);
+  plantListPage.readRows().then((rows) => {
+    expect(rows).to.have.length(expectedCount);
+  });
 });
 
 Then("the plant list shows plants in order {string}", (csvNames: string) => {
   const expected = csvNames.split(", ");
-  plantListPage.assertRowCount(expected.length);
-  plantListPage.readRowSnapshots().then((rows) => {
+  plantListPage.readRows().then((rows) => {
     expect(rows.map((row) => row.name)).to.deep.equal(expected);
   });
 });
@@ -225,7 +241,7 @@ Then("the plant list shows plants in order {string}", (csvNames: string) => {
 Then(
   "the plant row {string} displays price {string}, quantity {string} and Low badge {word}",
   (name: string, price: string, quantity: string, lowWord: string) => {
-    plantListPage.readRowSnapshots().then((rows) => {
+    plantListPage.readRows().then((rows) => {
       const row = findRow(rows, name);
       expect(row.price).to.equal(price);
       expect(row.quantity).to.equal(quantity);
@@ -237,7 +253,7 @@ Then(
 Then(
   "the plant row {string} displays category {string}, price {string}, quantity {string} and Low badge {word}",
   (name: string, category: string, price: string, quantity: string, lowWord: string) => {
-    plantListPage.readRowSnapshots().then((rows) => {
+    plantListPage.readRows().then((rows) => {
       const row = findRow(rows, name);
       expect(row.categorySub).to.equal(category);
       expect(row.price).to.equal(price);
@@ -248,41 +264,61 @@ Then(
 );
 
 Then("the plant list displays the empty message {string}", (message: string) => {
-  plantListPage.assertRowCount(0);
-  plantListPage.emptyMessage().should("be.visible").and("have.text", message);
+  plantListPage.readRows().then((rows) => {
+    expect(rows).to.have.length(0);
+  });
+  plantListPage.readEmptyMessage().then((empty) => {
+    expect(empty.visible, "Empty state visible").to.equal(true);
+    expect(empty.text).to.equal(message);
+  });
 });
 
 Then("the plant list does not contain {string}", (name: string) => {
-  plantListPage.assertOnListPage();
-  plantListPage.waitUntilPlantAbsent(name).then((names) => {
-    expect(names).not.to.include(name);
+  plantListPage.readPathname().then((pathname) => {
+    expect(pathname).to.equal(plantListPath);
+  });
+  plantListPage.readRows().then((rows) => {
+    expect(rows.map((row) => row.name)).not.to.include(name);
   });
 });
 
 Then("the plant list contains {string}", (name: string) => {
-  plantListPage.assertOnListPage();
-  plantListPage.readRowSnapshots().then((rows) => {
+  plantListPage.readPathname().then((pathname) => {
+    expect(pathname).to.equal(plantListPath);
+  });
+  plantListPage.readRows().then((rows) => {
     expect(rows.map((row) => row.name)).to.include(name);
   });
 });
 
 Then("the plant page shows alert {string}", (message: string) => {
-  plantListPage.alert().should("be.visible").and("contain.text", message);
+  plantListPage.readAlert().then((alert) => {
+    expect(alert.visible, "Alert visible").to.equal(true);
+    expect(alert.text).to.contain(message);
+  });
 });
 
 Then("the browser is redirected to the admin login page", () => {
-  plantListPage.assertRedirectedToLogin();
+  plantListPage.readGuestRedirectState().then((state) => {
+    expect(state.pathname).to.equal(adminLoginPath);
+    expect(state.tableExists, "Plant table absent on login page").to.equal(false);
+  });
 });
 
 // --- Form Assertions ---
 
-Then("the Add Plant page opens with category option {string} and excludes main category {string}", (subCategory: string, mainCategory: string) => {
-  plantFormPage.assertOnAddPage();
-  plantFormPage.readCategoryOptionLabels().then((options) => {
-    expect(options).to.include(subCategory);
-    expect(options).not.to.include(mainCategory);
-  });
-});
+Then(
+  "the Add Plant page opens with category option {string} and excludes main category {string}",
+  (subCategory: string, mainCategory: string) => {
+    plantFormPage.readPathname().then((pathname) => {
+      expect(pathname).to.equal(addPlantPath);
+    });
+    plantFormPage.readCategoryOptionLabels().then((options) => {
+      expect(options).to.include(subCategory);
+      expect(options).not.to.include(mainCategory);
+    });
+  },
+);
 
 Then(
   /^the red inline error below (name|category|price|quantity) is "([^"]+)"$/,
@@ -298,7 +334,9 @@ Then(
 Then(
   "the Edit Plant form for {string} is pre-filled with category {string}, price {string} and quantity {string}",
   (name: string, category: string, price: string, quantity: string) => {
-    plantFormPage.assertOnEditPage(world.plant(name).id);
+    plantFormPage.readPathname().then((pathname) => {
+      expect(pathname).to.equal(editPlantPath(world.plant(name).id));
+    });
     plantFormPage.readCurrentValues().then((values) => {
       expect(values).to.deep.equal({
         name,
@@ -311,6 +349,9 @@ Then(
 );
 
 Then("the Edit Plant page displays {string} without the form", (message: string) => {
-  plantFormPage.notFoundMessage().should("be.visible").and("have.text", message);
-  plantFormPage.formCard().should("not.be.visible");
+  plantFormPage.readNotFoundState().then((state) => {
+    expect(state.visible, "Not-found message visible").to.equal(true);
+    expect(state.message).to.equal(message);
+    expect(state.formVisible, "Edit form hidden").to.equal(false);
+  });
 });

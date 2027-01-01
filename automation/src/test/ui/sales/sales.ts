@@ -285,13 +285,12 @@ Then("the message {string} is shown", (message: string) => {
 Then(
   "the Plants page shows a quantity of {int} for that plant",
   (quantity: number) => {
-    plantListPage.visit();
+    plantListPage.open();
     plantListPage.searchByName(plant.name);
-    plantListPage.rows().should("have.length", 1);
-    plantListPage
-      .rows()
-      .find(".quantity-value")
-      .should("have.text", String(quantity));
+    plantListPage.readRows().then((rows) => {
+      expect(rows).to.have.length(1);
+      expect(rows[0].quantity).to.equal(String(quantity));
+    });
   },
 );
 
