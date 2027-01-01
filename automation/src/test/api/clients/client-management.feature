@@ -34,17 +34,16 @@ Feature: Client registration, authentication and account lifecycle
 
   @TC-CRAUM-API-04
   Scenario: Email format validation takes precedence over a duplicate username
-    Given a guest has valid registration details
+    Given a client has registered on the Client App
     When the guest registers with these changes:
-      | username | ADMIN             |
-      | email    | kamal.example.com |
+      | email | kamal.example.com |
     Then the response status code should be 400
     And the response success flag should be "false"
     And the response message should be "Validation failed"
     And the only field error should be "Please enter a valid email address" for "email"
 
   @TC-CRAUM-API-05
-  Scenario: The admin username cannot be registered in any letter case
+  Scenario: The admin username is rejected when entered in upper case
     Given a guest has valid registration details
     And the admin is logged in
     When the guest registers with these changes:

@@ -7,7 +7,6 @@ const dialog = '[data-testid="confirm-dialog"]';
 const dialogMessage = '[data-testid="confirm-message"]';
 const dialogConfirm = '[data-testid="confirm-ok"]';
 const dialogCancel = '[data-testid="confirm-cancel"]';
-const dialogClose = '[aria-label="Close"]';
 const dialogBackdrop = ".modal-backdrop";
 
 const row = (username: string) => cy.contains(rows, username);
@@ -56,7 +55,6 @@ export const usersPage = {
     return closeDialogWith(dialogConfirm).then(() => cy.wait("@deactivateUser")).then(() => undefined);
   },
   cancelDialog: () => closeDialogWith(dialogCancel).then(() => undefined),
-  dismissDialog: () => closeDialogWith(dialogClose).then(() => undefined),
   readSearchText: () => cy.get(search).then(($input) => String($input.val() ?? "")),
   readEmptyMessage: () => cy.get(empty).then(($message) => $message.text().trim()),
   readMessage: () => cy.get(alert).then(($message) => $message.text().trim()),

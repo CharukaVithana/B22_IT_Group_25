@@ -89,12 +89,6 @@ Given("a registered client has an earlier purchase", () =>
   }),
 );
 
-Given("a client is registered through the API without the browser header", () =>
-  cy.registerClient({ headers: {} }).then((client) => {
-    world.client = client;
-  }),
-);
-
 When("the client opens the Registration page", () => registerPage.visit());
 
 When("the guest registers with valid details", () =>
@@ -220,19 +214,6 @@ When("the client logs in again and opens Purchases", () => {
     clientHeader.openPurchases();
     purchasesPage.waitUntilLoaded();
   });
-});
-
-When("the client logs in through the Client App", () => {
-  const client = currentClient();
-  return loginPage.open(loginPage.clientPath)
-    .then(() => loginPage.loginAs(client.username, client.password));
-});
-
-When("the admin dismisses the deactivation confirmation", () => {
-  const username = currentClient().username;
-  return usersPage.openAndFind(username)
-    .then(() => usersPage.clickDeactivate(username))
-    .then(() => usersPage.dismissDialog());
 });
 
 Then("the client is sent to the Plant Catalog", () => {
@@ -372,17 +353,4 @@ Then("the earlier purchase and its purchase date are displayed", () => {
     })
     .then(() => purchasesPage.readEmptyMessageExists())
     .then((exists) => expect(exists).to.equal(false));
-});
-
-Then("the Plant Catalog is displayed", () => {
-  return assertPathname("/client/plants")
-    .then(() => catalog.readTitleText())
-    .then((title) => expect(title).not.to.equal(""));
-});
-
-Then("the client remains Active", () => {
-  const username = currentClient().username;
-  return usersPage.openAndFind(username)
-    .then(() => usersPage.readStatus(username))
-    .then((status) => expect(status.text).to.equal("Active"));
 });

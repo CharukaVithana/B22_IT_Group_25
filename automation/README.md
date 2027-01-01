@@ -1,6 +1,19 @@
 # Group 25 automation
 
-The API and UI suites exercise the running QA Training App JAR. Use Node.js 22 and run the following from this directory.
+The API and UI suites exercise the running QA Training App JAR.
+
+## Start the QA Training App
+
+Open a separate PowerShell terminal at the repository root and start the app from `app/`. Spring Boot loads the adjacent `application.yml` based on the working directory; that file configures MySQL and seeds the default Admin and Client accounts on first startup.
+
+```powershell
+Set-Location -LiteralPath '.\app'
+java -jar '.\qa-training-app.jar'
+```
+
+The Admin account is shared baseline test data, not created separately by each scenario. The tests create their own client data and the global cleanup deactivates those clients. If you change the seeded Admin credentials, keep `src/test/fixtures/admin.json` in sync or set `CYPRESS_ADMIN_USERNAME` and `CYPRESS_ADMIN_PASSWORD` before running Cypress.
+
+Use Node.js 22 and run the following from this directory.
 
 ```powershell
 npm ci
