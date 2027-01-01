@@ -1,7 +1,17 @@
 import {Before, Given, Then, When} from "@badeball/cypress-cucumber-preprocessor";
+import {appPage} from "../../../main/ui/pages/app.page";
 import {catalog, catalogPath} from "../../../main/ui/pages/plant-catalog.page";
+import {createCatalog, deleteCatalog} from "../../support/plant-catalog";
 
 let firstPageIds: string[] = [];
+
+before(() => {
+  createCatalog();
+});
+
+after(() => {
+  deleteCatalog();
+});
 
 Before(() => {
   firstPageIds = [];
@@ -48,7 +58,7 @@ Then("the Client header shows the username and account links", () => {
 When(/^I visit \/client$/, () => cy.visit("/client"));
 
 Then("the Plant Catalog is displayed at its URL", () => {
-  cy.location("pathname").should("equal", catalogPath);
+  appPage.waitForPathname(catalogPath);
   cy.get("main h1").should("have.text", "Plant Catalog");
 });
 
@@ -107,7 +117,7 @@ Then("Basil Pot shows the red Out of Stock badge and a disabled Buy button", () 
 });
 
 Then("the page remains on the Plant Catalog", () => {
-  cy.location("pathname").should("equal", catalogPath);
+  appPage.waitForPathname(catalogPath);
 });
 
 When("I search for {string}", (text: string) => {
@@ -182,7 +192,7 @@ Then("the four highest-priced plants are in the expected order", () => {
 When("I choose Buy for Aloe Vera", () => catalog.buyButton("Aloe Vera").click());
 
 Then("I am sent to the Client Login page", () => {
-  cy.location("pathname").should("equal", "/client/login");
+  appPage.waitForPathname("/client/login");
 });
 
 When("I open Plant Details for Aloe Vera", () => catalog.plantLink("Aloe Vera").click());

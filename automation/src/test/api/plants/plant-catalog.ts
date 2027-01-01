@@ -1,6 +1,7 @@
-import {Before, Given, When, Then} from "@badeball/cypress-cucumber-preprocessor";
-import {login} from "../../../main/api/categories.client";
+import {Before, When, Then} from "@badeball/cypress-cucumber-preprocessor";
 import {plants} from "../../../main/api/plants.client";
+import {apiContext} from "../../support/api-context";
+import {createCatalog, deleteCatalog} from "../../support/plant-catalog";
 
 declare global {
   namespace Mocha {
@@ -14,6 +15,14 @@ declare global {
 }
 
 type JsonRecord = Record<string, unknown>;
+
+before(() => {
+  createCatalog();
+});
+
+after(() => {
+  deleteCatalog();
+});
 
 Before(function () {
   this.plantApiState = {};
@@ -71,39 +80,12 @@ function exactPlant(context: Mocha.Context, name: string) {
 function save(context: Mocha.Context, call: Cypress.Chainable<Cypress.Response<unknown>>) {
   return call.then(result => {
     state(context).response = result;
+    apiContext.setResponse(result);
   });
-}
-
-function expectStatus(context: Mocha.Context, status: number) {
-  expect(response(context).status).to.equal(status);
-}
-
-function expectSuccess(context: Mocha.Context, status: number, message?: string) {
-  expectStatus(context, status);
-  const body = envelope(context);
-  expect(body.success).to.equal(true);
-  if (message !== undefined) {
-    expect(body.message).to.equal(message);
-  }
-}
-
-function expectFailure(context: Mocha.Context, status: number, message: string) {
-  expectStatus(context, status);
-  const body = envelope(context);
-  expect(body.success).to.equal(false);
-  expect(body.message).to.equal(message);
 }
 
 When("I request the plant list without query parameters", function () {
   return save(this, plants.list());
-});
-
-Then("the API responds {int} with success and message {string}", function (status: number, message: string) {
-  expectSuccess(this, status, message);
-});
-
-Then("the API responds {int}", function (status: number) {
-  expectStatus(this, status);
 });
 
 Then("the first page contains 12 plants with the expected paging details", function () {
@@ -139,26 +121,12 @@ Then("page two contains the documented last four plants", function () {
   ]);
 });
 
-Then("the API responds {int} with failure and message {string}", function (status: number, message: string) {
-  expectFailure(this, status, message);
-});
-
 When("I request {int} plants per page", function (size: number) {
   return save(this, plants.list({size}));
 });
 
-Then("the error response contains no plant data", function () {
-  const data = envelope(this).data;
-  expect(data == null).to.equal(true);
-});
-
 When("I request the plant list sorted by {string}", function (sortBy: string) {
   return save(this, plants.list({sortBy}));
-});
-
-Then("the API responds {int} with failure", function (status: number) {
-  expectStatus(this, status);
-  expect(envelope(this).success).to.equal(false);
 });
 
 Then("the sort error lists the allowed fields name and price", function () {
@@ -254,19 +222,9 @@ Then("Basil Pot reports out of stock and hides its quantity", function () {
   expect(row.availableQuantity == null).to.equal(true);
 });
 
-Given("I have the default Client access token", function () {
-  const context = this;
-  return login("Client").then(token => {
-    state(context).token = token;
-  });
-});
-
 When("I request Aloe Vera details with that token", function () {
   const context = this;
-  const token = state(context).token;
-  if (!token) {
-    throw new Error("Client access token was not initialized");
-  }
+  const token = apiContext.requireToken();
   return plants.list({search: "Aloe Vera", size: 100}).then(listResponse => {
     expect(listResponse.status).to.equal(200);
     const rows = record(record(listResponse.body, "Plant list response").data, "Plant list data").content;
@@ -295,8 +253,4 @@ Then("Aloe Vera details include its category path, price, and stock status", fun
 
 When("I request plant details for ID {int}", function (id: number) {
   return save(this, plants.byId(id));
-});
-
-Then("the not-found response contains no plant data", function () {
-  expect(envelope(this)).not.to.have.property("data");
 });

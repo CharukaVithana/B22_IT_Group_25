@@ -1,4 +1,4 @@
-import { categories, Category, login, request } from "../../main/api/categories.client";
+import { categories, Category, request } from "../../main/api/categories.client";
 import {
   createPlant,
   createPlantRaw,
@@ -14,6 +14,7 @@ import {
   updatePlant,
   updatePlantRaw,
 } from "../../main/api/plants.client";
+import { apiContext } from "./api-context";
 
 export interface ApiEnvelope {
   success: boolean;
@@ -205,27 +206,11 @@ export class PlantWorld {
     return plant;
   }
 
-  authenticate(role: ApiRole): void {
-    this.ensureAdminToken().then(() => {
-      if (role === "Admin") {
-        this.activeToken = this.adminToken;
-        return;
-      }
-      if (role === "Guest") {
-        this.activeToken = undefined;
-        return;
-      }
-      login("Client").then((token) => {
-        this.activeToken = token;
-      });
-    });
-  }
-
   ensureAdminToken(): Cypress.Chainable<string> {
     if (this.adminToken) {
       return cy.wrap(this.adminToken, { log: false });
     }
-    return login("Admin").then((token) => {
+    return apiContext.ensureAdminToken().then((token) => {
       this.adminToken = token;
       return token;
     });
@@ -334,11 +319,20 @@ export class PlantWorld {
     }
   }
 
+  private currentToken(): string | undefined {
+    return apiContext.role !== undefined ? apiContext.token : this.activeToken;
+  }
+
+  private recordResponse(response: Cypress.Response<unknown>): void {
+    this.lastResponse = response;
+    apiContext.setResponse(response);
+  }
+
   submitCreatePlant(
     input: PlantPayload | PlantNegativeInput,
   ): Cypress.Chainable<Cypress.Response<unknown>> {
-    return createPlant(this.activeToken, input).then((response) => {
-      this.lastResponse = response;
+    return createPlant(this.currentToken(), input).then((response) => {
+      this.recordResponse(response);
       this.trackCreatedPlant(response);
     });
   }
@@ -347,8 +341,8 @@ export class PlantWorld {
     rawBody: string,
     contentType = "application/json",
   ): Cypress.Chainable<Cypress.Response<unknown>> {
-    return createPlantRaw(this.activeToken, rawBody, contentType).then((response) => {
-      this.lastResponse = response;
+    return createPlantRaw(this.currentToken(), rawBody, contentType).then((response) => {
+      this.recordResponse(response);
       this.trackCreatedPlant(response);
     });
   }
@@ -357,8 +351,8 @@ export class PlantWorld {
     id: number | string,
     input: PlantPayload | PlantNegativeInput,
   ): Cypress.Chainable<Cypress.Response<unknown>> {
-    return updatePlant(this.activeToken, id, input).then((response) => {
-      this.lastResponse = response;
+    return updatePlant(this.currentToken(), id, input).then((response) => {
+      this.recordResponse(response);
     });
   }
 
@@ -366,8 +360,8 @@ export class PlantWorld {
     id: number | string,
     rawBody: string,
   ): Cypress.Chainable<Cypress.Response<unknown>> {
-    return updatePlantRaw(this.activeToken, id, rawBody).then((response) => {
-      this.lastResponse = response;
+    return updatePlantRaw(this.currentToken(), id, rawBody).then((response) => {
+      this.recordResponse(response);
     });
   }
 
@@ -375,11 +369,11 @@ export class PlantWorld {
     qs?: PlantListQuery,
     storeAsSecondary = false,
   ): Cypress.Chainable<Cypress.Response<unknown>> {
-    return listPlants(this.activeToken, qs).then((response) => {
+    return listPlants(this.currentToken(), qs).then((response) => {
       if (storeAsSecondary) {
         this.secondaryResponse = response;
       } else {
-        this.lastResponse = response;
+        this.recordResponse(response);
       }
     });
   }
@@ -388,11 +382,11 @@ export class PlantWorld {
     id: number | string,
     storeAsFollowUp = false,
   ): Cypress.Chainable<Cypress.Response<unknown>> {
-    return getPlant(this.activeToken, id).then((response) => {
+    return getPlant(this.currentToken(), id).then((response) => {
       if (storeAsFollowUp) {
         this.followUpResponse = response;
       } else {
-        this.lastResponse = response;
+        this.recordResponse(response);
       }
     });
   }
@@ -401,11 +395,11 @@ export class PlantWorld {
     id: number | string,
     storeAsFollowUp = false,
   ): Cypress.Chainable<Cypress.Response<unknown>> {
-    return deletePlant(this.activeToken, id).then((response) => {
+    return deletePlant(this.currentToken(), id).then((response) => {
       if (storeAsFollowUp) {
         this.followUpResponse = response;
       } else {
-        this.lastResponse = response;
+        this.recordResponse(response);
       }
     });
   }

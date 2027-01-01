@@ -1,12 +1,12 @@
 import { Before, Given, When, Then } from "@badeball/cypress-cucumber-preprocessor";
-import { login, request } from "../../../main/api/categories.client";
+import { request } from "../../../main/api/categories.client";
 import { deleteSale, getPlant, Plant, plantsEndpoint } from "../../../main/api/plants.client";
 import { listAdminSales } from "../../../main/api/purchases.client";
 import { sellPlant } from "../../../main/api/sales.client";
+import { apiContext } from "../../support/api-context";
 import { PlantWorld } from "../../support/plants";
 import { seedSalePlant, sriLankaDay } from "../../support/sales";
 
-let token: string;
 let response: Cypress.Response<any>;
 let world: PlantWorld;
 let plant: Plant;
@@ -22,42 +22,29 @@ afterEach(() => {
 
 const save = (result: Cypress.Response<any>) => {
   response = result;
+  apiContext.setResponse(result);
 };
 
-Given("I have an Admin token", () => {
-  login("Admin").then((value) => {
-    token = value;
-  });
-});
+const adminToken = () => apiContext.requireToken();
 
 When("I request the sales list", () => {
-  listAdminSales(token).then(save);
+  listAdminSales(adminToken()).then(save);
 });
 
 When("I request sales from {string} to {string}", (soldFrom: string, soldTo: string) => {
-  listAdminSales(token, { soldFrom, soldTo }).then(save);
+  listAdminSales(adminToken(), { soldFrom, soldTo }).then(save);
 });
 
 When("I submit an empty sale", () => {
-  sellPlant(token, {}).then(save);
+  sellPlant(adminToken(), {}).then(save);
 });
 
 When("I sell {int} of plant ID {int}", (quantity: number, plantId: number) => {
-  sellPlant(token, { plantId, quantity }).then(save);
+  sellPlant(adminToken(), { plantId, quantity }).then(save);
 });
 
 When("I delete sale ID {int}", (id: number) => {
-  deleteSale(token, id).then(save);
-});
-
-Then("the response is {int} with message {string}", (status: number, message: string) => {
-  expect(response.status).to.equal(status);
-  expect(response.body.success).to.equal(status < 300);
-  expect(response.body.message).to.equal(message);
-});
-
-Then("the {string} error is {string}", (field: string, message: string) => {
-  expect(response.body.errors[field]).to.equal(message);
+  deleteSale(adminToken(), id).then(save);
 });
 
 Then("at most 10 sales are returned, newest first", () => {
@@ -78,7 +65,7 @@ Then("every sale shows its plant, quantity, prices, date and customer", () => {
 
 
 const sellThatPlant = (quantity: number) =>
-  sellPlant(token, { plantId: plant.id, quantity }).then((result) => {
+  sellPlant(adminToken(), { plantId: plant.id, quantity }).then((result) => {
     save(result);
     if (result.status === 201) {
       saleId = result.body.data.id;
@@ -103,7 +90,7 @@ When("I sell {float} of that plant", (quantity: number) => {
 });
 
 When("I delete that sale", () => {
-  deleteSale(token, saleId).then(save);
+  deleteSale(adminToken(), saleId).then(save);
 });
 
 Then(
@@ -114,14 +101,14 @@ Then(
 );
 
 Then("the plant stock is {int}", (stock: number) => {
-  getPlant(token, plant.id).then((result: Cypress.Response<any>) => {
+  getPlant(adminToken(), plant.id).then((result: Cypress.Response<any>) => {
     expect(result.status).to.equal(200);
     expect(result.body.data.quantity).to.equal(stock);
   });
 });
 
 Then("the plant is not in the in-stock list", () => {
-  request("GET", `${plantsEndpoint}/in-stock`, token).then((result) => {
+  request("GET", `${plantsEndpoint}/in-stock`, adminToken()).then((result) => {
     const ids = result.body.data.map((item: Plant) => item.id);
     expect(result.status).to.equal(200);
     expect(ids).not.to.include(plant.id);
@@ -131,7 +118,7 @@ Then("the plant is not in the in-stock list", () => {
 const oneDay = 24 * 60 * 60 * 1000;
 
 const requestSalesOf = (day: string) =>
-  listAdminSales(token, { soldFrom: day, soldTo: day }).then(save);
+  listAdminSales(adminToken(), { soldFrom: day, soldTo: day }).then(save);
 
 const listedIds = () => response.body.data.content.map((sale: any) => sale.id);
 

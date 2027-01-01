@@ -51,7 +51,9 @@ export class MyPurchasesPage {
   }
 
   clickQuantitySort(): void {
-    cy.get(this.quantityHeader).should("be.visible").click();
+    cy.intercept("GET", "/api/client/purchases*").as("loadPurchases");
+    cy.get(this.quantityHeader).find("button").should("be.visible").click();
+    cy.wait("@loadPurchases");
     this.waitUntilLoaded();
   }
 
@@ -62,7 +64,9 @@ export class MyPurchasesPage {
   }
 
   clickNextPage(): void {
+    cy.intercept("GET", "/api/client/purchases*").as("loadPurchases");
     cy.get(this.pagination).contains("button", "Next").should("be.visible").click();
+    cy.wait("@loadPurchases");
     this.waitUntilLoaded();
   }
 
