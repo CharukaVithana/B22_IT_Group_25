@@ -1,7 +1,13 @@
 import {Before, Given, Then, When} from "@badeball/cypress-cucumber-preprocessor";
 import {appPage} from "../../../main/ui/pages/app.page";
-import {catalog, catalogPath} from "../../../main/ui/pages/plant-catalog.page";
+import {clientHeader} from "../../../main/ui/pages/client-header.page";
+import {catalog, catalogPath, PlantCard} from "../../../main/ui/pages/plant-catalog.page";
 import {createCatalog, deleteCatalog} from "../../support/plant-catalog";
+
+const defaultClient = {
+  username: Cypress.env("CLIENT_USERNAME") ?? "user",
+  password: Cypress.env("CLIENT_PASSWORD") ?? "User@123",
+};
 
 let firstPageIds: string[] = [];
 
@@ -17,199 +23,197 @@ Before(() => {
   firstPageIds = [];
 });
 
-function visibleNames() {
-  return catalog.cards().find(".plant-name").then(($names) =>
-    Array.from($names, element => element.textContent?.trim() ?? ""),
-  );
+const namesOf = (cards: PlantCard[]) => cards.map(({name}) => name);
+
+function expectPathname(expected: string) {
+  appPage.pathname().then(pathname => expect(pathname, "page path").to.equal(expected));
 }
 
-function visibleIds() {
-  return catalog.cards().then(($cards) =>
-    Array.from($cards, element => element.getAttribute("data-id") ?? ""),
-  );
+function expectSummary(expected: string) {
+  catalog.readSummary().then(summary => expect(summary, "list summary").to.equal(expected));
 }
 
 Given("I open the Plant Catalog as a Guest", () => catalog.visit());
 
 When("I log in as the default Client", () => {
-  const client = {
-    username: Cypress.env("CLIENT_USERNAME") ?? "user",
-    password: Cypress.env("CLIENT_PASSWORD") ?? "User@123",
-  };
-  return cy.loginToClientApp(client).then(() => catalog.visit());
+  cy.loginToClientApp(defaultClient);
+  catalog.visit();
 });
 
 Then("the Guest header shows Login and Register", () => {
-  catalog.loginLink().should("be.visible");
-  catalog.registerLink().should("be.visible");
-  catalog.purchasesLink().should("not.exist");
-  catalog.logout().should("not.exist");
-  cy.get(".navbar").should("not.contain.text", "user");
-});
-
-Then("the Client header shows the username and account links", () => {
-  cy.get(".navbar").should("contain.text", "user");
-  catalog.purchasesLink().should("be.visible");
-  catalog.logout().should("be.visible");
-  catalog.loginLink().should("not.exist");
-  catalog.registerLink().should("not.exist");
-});
-
-When(/^I visit \/client$/, () => cy.visit("/client"));
-
-Then("the Plant Catalog is displayed at its URL", () => {
-  appPage.waitForPathname(catalogPath);
-  cy.get("main h1").should("have.text", "Plant Catalog");
-});
-
-Then("page one shows twelve plants", () => {
-  catalog.cards().should("have.length", 12);
-  catalog.summary().should("have.text", "Showing 1–12 of 16 plants");
-  return visibleIds().then(ids => {
-    expect(ids).to.have.length(12);
-    firstPageIds = ids;
+  clientHeader.readAccountLinks().then(header => {
+    expect(header).to.deep.equal({
+      loginVisible: true,
+      registerVisible: true,
+      usernameVisible: false,
+      purchasesVisible: false,
+      logoutVisible: false,
+      username: "",
+    });
   });
 });
 
-When("I go to page two", () => catalog.nextPage().click());
+Then("the Client header shows the username and account links", () => {
+  clientHeader.readAccountLinks().then(header => {
+    expect(header).to.deep.equal({
+      loginVisible: false,
+      registerVisible: false,
+      usernameVisible: true,
+      purchasesVisible: true,
+      logoutVisible: true,
+      username: defaultClient.username,
+    });
+  });
+});
+
+When(/^I visit \/client$/, () => catalog.visitClientHome());
+
+Then("the Plant Catalog is displayed at its URL", () => {
+  expectPathname(catalogPath);
+  catalog.readTitleText().then(title => expect(title).to.equal("Plant Catalog"));
+});
+
+Then("page one shows twelve plants", () => {
+  expectSummary("Showing 1–12 of 16 plants");
+  catalog.readCards().then(cards => {
+    expect(cards).to.have.length(12);
+    firstPageIds = cards.map(({id}) => id);
+  });
+});
+
+When("I go to page two", () => catalog.goToNextPage());
 
 Then("page two shows the remaining four plants without duplicates", () => {
-  catalog.cards().should("have.length", 4);
-  catalog.summary().should("have.text", "Showing 13–16 of 16 plants");
-  return visibleIds().then(ids => {
-    expect(ids).to.have.length(4);
-    expect(ids).not.to.include.members(firstPageIds);
-    expect(new Set([...firstPageIds, ...ids]).size).to.equal(16);
+  expectSummary("Showing 13–16 of 16 plants");
+  catalog.readCards().then(cards => {
+    expect(cards).to.have.length(4);
+    const allIds = [...firstPageIds, ...cards.map(({id}) => id)];
+    expect(new Set(allIds).size, "different plants on both pages").to.equal(16);
   });
 });
 
 Then("the Aloe Vera card shows its expected details", () => {
-  catalog.card("Aloe Vera").within(() => {
-    cy.get(".plant-name").should("have.text", "Aloe Vera");
-    cy.get(".plant-category").should("contain.text", "Succulent");
-    cy.get(".plant-price").should("have.text", "12.50");
-    cy.get(".stock-badge").should("have.text", "In Stock").and("have.class", "text-bg-success");
-    cy.get(".btn-buy").should("be.enabled");
+  catalog.readCard("Aloe Vera").then(card => {
+    expect(card.name).to.equal("Aloe Vera");
+    expect(card.category).to.include("Succulent");
+    expect(card.price).to.equal("12.50");
+    expect(card.stockLabel).to.equal("In Stock");
+    expect(card.stockColour).to.equal("green");
+    expect(card.buyEnabled, "Buy button enabled").to.equal(true);
   });
 });
 
 Then("Boston Fern shows the orange Only 4 left badge and an enabled Buy button", () => {
-  catalog.card("Boston Fern").within(() => {
-    cy.get(".stock-badge").should("have.text", "Only 4 left").and("have.class", "badge-orange");
-    cy.get(".btn-buy").should("be.enabled");
+  catalog.readCard("Boston Fern").then(card => {
+    expect(card.stockLabel).to.equal("Only 4 left");
+    expect(card.stockColour).to.equal("orange");
+    expect(card.buyEnabled, "Buy button enabled").to.equal(true);
   });
 });
 
 Then("Jade Plant shows In Stock without a quantity and has an enabled Buy button", () => {
-  catalog.card("Jade Plant").within(() => {
-    cy.get(".stock-badge").should("have.text", "In Stock").and("have.class", "text-bg-success");
-    cy.get(".btn-buy").should("be.enabled");
+  catalog.readCard("Jade Plant").then(card => {
+    expect(card.stockLabel).to.equal("In Stock");
+    expect(card.stockColour).to.equal("green");
+    expect(card.buyEnabled, "Buy button enabled").to.equal(true);
   });
 });
 
 Then("Basil Pot shows the red Out of Stock badge and a disabled Buy button", () => {
-  catalog.card("Basil Pot")
-    .should("have.attr", "data-stock-status", "OUT_OF_STOCK")
-    .within(() => {
-      cy.get(".stock-badge").should("have.text", "Out of Stock").and("have.class", "text-bg-danger");
-      cy.get(".btn-buy").should("be.disabled");
-    });
+  catalog.readCard("Basil Pot").then(card => {
+    expect(card.stockStatus).to.equal("OUT_OF_STOCK");
+    expect(card.stockLabel).to.equal("Out of Stock");
+    expect(card.stockColour).to.equal("red");
+    expect(card.buyEnabled, "Buy button enabled").to.equal(false);
+  });
 });
 
-Then("the page remains on the Plant Catalog", () => {
-  appPage.waitForPathname(catalogPath);
-});
+Then("the page remains on the Plant Catalog", () => expectPathname(catalogPath));
 
-When("I search for {string}", (text: string) => {
-  catalog.search().clear().type(text);
-  catalog.searchButton().click();
-});
+When("I search for {string}", (text: string) => catalog.searchFor(text));
 
 Then("only Boston Fern and Maidenhair Fern are shown", () => {
-  catalog.cards().should("have.length", 2);
-  return visibleNames().then(names => {
-    expect(names).to.deep.equal(["Boston Fern", "Maidenhair Fern"]);
+  catalog.readCards().then(cards => {
+    expect(namesOf(cards)).to.deep.equal(["Boston Fern", "Maidenhair Fern"]);
   });
 });
 
 Then("the catalog shows No plants found", () => {
-  catalog.cards().should("have.length", 0);
-  cy.contains("No plants found").should("be.visible");
+  catalog.readCards().then(cards => expect(cards).to.have.length(0));
+  catalog.readEmptyMessage().then(message => expect(message).to.equal("No plants found"));
 });
 
 Then("the category filter shows the main categories and sub-categories", () => {
-  catalog.category().find("option").should("have.length", 6).then($options => {
-    expect(Array.from($options, option => option.textContent?.trim())).to.deep.equal([
+  catalog.readCategoryOptions().then(options => {
+    expect(options).to.deep.equal([
       "All categories", "All Indoor", "Ferns", "Succulent", "All Outdoor", "Herbs",
     ]);
   });
 });
 
-When("I select the Indoor category group", () => catalog.category().select("All Indoor"));
+When("I select the Indoor category group", () => catalog.filterByCategory("All Indoor"));
 
 Then("the Indoor results span two pages and exclude Outdoor herbs", () => {
-  catalog.summary().should("have.text", "Showing 1–12 of 14 plants");
-  catalog.cards().should("have.length", 12);
-  return visibleNames().then(firstPage => {
-    expect(firstPage).to.include("Boston Fern", "Maidenhair Fern");
-    expect(firstPage).not.to.include("Basil Pot", "Mint Pot");
-    catalog.nextPage().click();
-    catalog.summary().should("have.text", "Showing 13–14 of 14 plants");
-    catalog.cards().should("have.length", 2);
-    return visibleNames().then(secondPage => {
-      const allNames = [...firstPage, ...secondPage];
-      expect(allNames).to.have.length(14);
-      expect(allNames).not.to.include("Basil Pot", "Mint Pot");
-      expect(allNames).to.include("Boston Fern", "Maidenhair Fern");
+  expectSummary("Showing 1–12 of 14 plants");
+  catalog.readCards().then(firstPage => {
+    expect(firstPage).to.have.length(12);
+    catalog.goToNextPage();
+    expectSummary("Showing 13–14 of 14 plants");
+    catalog.readCards().then(secondPage => {
+      expect(secondPage).to.have.length(2);
+      const allNames = namesOf([...firstPage, ...secondPage]);
+      expect(allNames).to.include.members(["Boston Fern", "Maidenhair Fern"]);
+      expect(allNames).not.to.include("Basil Pot");
+      expect(allNames).not.to.include("Mint Pot");
     });
   });
 });
 
-When("I sort plants by price from high to low", () => {
-  cy.intercept("GET", "/api/client/public/plants*").as("sortedCatalog");
-  catalog.sort().select("Price (high to low)");
-  cy.wait("@sortedCatalog").its("response.statusCode").should("equal", 200);
-  cy.location("search").should("include", "sortBy=price").and("include", "sortDir=desc");
-});
+When("I sort plants by price from high to low", () => catalog.sortBy("Price (high to low)"));
 
 Then("the four highest-priced plants are in the expected order", () => {
-  const expected = [
-    ["Maidenhair Fern", "30.00"],
-    ["Jade Plant", "25.00"],
-    ["Boston Fern", "18.75"],
-    ["Aloe Vera", "12.50"],
-  ];
-  catalog.cards().should("have.length", 12);
-  catalog.cards().should($cards => {
-    const actual = Array.from($cards.slice(0, 4), element => ({
-      name: Cypress.$(element).find(".plant-name").text().trim(),
-      price: Cypress.$(element).find(".plant-price").text().trim(),
-    }));
-    expect(actual).to.deep.equal(expected.map(([name, price]) => ({name, price})));
+  catalog.readUrlQuery().then(query => {
+    expect(query).to.include("sortBy=price").and.to.include("sortDir=desc");
+  });
+  catalog.readCards().then(cards => {
+    expect(cards).to.have.length(12);
+    expect(cards.slice(0, 4).map(({name, price}) => [name, price])).to.deep.equal([
+      ["Maidenhair Fern", "30.00"],
+      ["Jade Plant", "25.00"],
+      ["Boston Fern", "18.75"],
+      ["Aloe Vera", "12.50"],
+    ]);
   });
 });
 
-When("I choose Buy for Aloe Vera", () => catalog.buyButton("Aloe Vera").click());
+When("I choose Buy for Aloe Vera", () => catalog.buyPlant("Aloe Vera"));
 
-Then("I am sent to the Client Login page", () => {
-  appPage.waitForPathname("/client/login");
-});
+Then("I am sent to the Client Login page", () => expectPathname("/client/login"));
 
-When("I open Plant Details for Aloe Vera", () => catalog.plantLink("Aloe Vera").click());
+When("I open Plant Details for Aloe Vera", () => catalog.openPlant("Aloe Vera"));
 
 Then("Aloe Vera details show the expected category price and stock", () => {
-  cy.location("pathname").should("match", /^\/client\/plants\/\d+$/);
-  catalog.detailName().should("have.text", "Aloe Vera");
-  catalog.detailCategory().should("have.text", "Indoor > Succulent");
-  catalog.detailPrice().should("have.text", "12.50");
-  catalog.detailBadge().should("have.text", "In Stock").and("have.class", "text-bg-success");
-  catalog.detailBuyButton().should("be.enabled");
+  appPage.pathname().then(pathname => expect(pathname).to.match(/^\/client\/plants\/\d+$/));
+  catalog.readDetails().then(details => {
+    expect(details).to.deep.equal({
+      name: "Aloe Vera",
+      category: "Indoor > Succulent",
+      price: "12.50",
+      stockLabel: "In Stock",
+      stockColour: "green",
+      buyEnabled: true,
+    });
+  });
 });
 
-When("I open Plant Details for a missing plant ID", () => cy.visit("/client/plants/999999"));
+When("I open Plant Details for a missing plant ID", () => catalog.openPlantById(999999));
 
 Then("the Plant not found message is displayed without details", () => {
-  catalog.notFound().should("be.visible");
-  catalog.notFoundMessage().should("have.text", "Plant not found");
-  cy.get('[data-testid="plant-details"]').should("not.be.visible");
+  catalog.readNotFound().then(result => {
+    expect(result).to.deep.equal({
+      messageVisible: true,
+      message: "Plant not found",
+      detailsVisible: false,
+    });
+  });
 });
