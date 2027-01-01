@@ -52,7 +52,7 @@ export class MyPurchasesPage {
 
   clickQuantitySort(): void {
     cy.intercept("GET", "/api/client/purchases*").as("loadPurchases");
-    cy.get(this.quantityHeader).should("be.visible").click();
+    cy.get(this.quantityHeader).find("button").should("be.visible").click();
     cy.wait("@loadPurchases");
     this.waitUntilLoaded();
   }
