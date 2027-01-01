@@ -3,6 +3,8 @@ import { confirmationDialog } from "./confirmation-dialog.page";
 
 export const listPath = "/admin/categories";
 const field = (id: string) => cy.get('[data-testid="' + id + '"]');
+const optionLabels = (id: string) =>
+  field(id).find("option").invoke("toArray").invoke("map", (option: HTMLOptionElement) => option.textContent);
 
 function reloadList(alias: string, action: () => void, query?: Record<string, string>) {
   cy.intercept({
@@ -21,9 +23,9 @@ export const form = {
   name: () => field("category-name"),
   enterName: (name: string) => field("category-name").clear().type(name),
   selectParent: (name: string) => field("category-parent").select(name),
-  parentOptions: () => field("category-parent").find("option"),
-  selectedParent: () => field("category-parent").find("option:selected"),
-  saveButton: () => field("category-save"),
+  parentOptions: () => optionLabels("category-parent"),
+  selectedParent: () => field("category-parent").find("option:selected").invoke("text"),
+  saveDisabled: () => field("category-save").invoke("prop", "disabled"),
   submit: () => field("category-save").click(),
   holdNextSubmission: () => {
     let release!: () => void;
@@ -60,9 +62,11 @@ export const list = {
       field("category-parent-filter").select(parentId);
     }, {parentId});
   },
-  filterOptions: () => field("category-parent-filter").find("option"),
-  selectedFilter: () => field("category-parent-filter").find("option:selected"),
-  rows: () => cy.get<HTMLTableRowElement>("#categories-body tr[data-id]"),
+  filterOptions: () => optionLabels("category-parent-filter"),
+  selectedFilter: () => field("category-parent-filter").find("option:selected").invoke("text"),
+  readRows: () => cy.get<HTMLTableSectionElement>("#categories-body")
+    .invoke("toArray")
+    .invoke("flatMap", readCategoryRows) as Cypress.Chainable<ReturnType<typeof readCategoryRows>>,
   empty: () => field("categories-empty"),
   summary: () => field("list-summary"),
   pageButtons: () => field("pagination").find("button"),
@@ -122,11 +126,12 @@ export const list = {
     }, {search: text.trim()}),
 };
 
-export function readCategoryRow(row: HTMLTableRowElement) {
-  return {
+function readCategoryRows(body: HTMLTableSectionElement) {
+  return Array.from(body.querySelectorAll<HTMLTableRowElement>("tr[data-id]"), row => ({
     id: Number(row.cells[0].textContent),
     name: row.cells[1].textContent?.trim() ?? "",
     parent: row.cells[2].textContent?.trim() ?? "",
     actionsText: row.cells[3].textContent ?? "",
-  };
+    visible: Cypress.dom.isVisible(row),
+  }));
 }

@@ -1,4 +1,4 @@
-import { login as sharedLogin } from "./http.client";
+import { login as sharedLogin, request as sharedRequest } from "./http.client";
 
 export const categories = "/api/admin/categories";
 
@@ -9,15 +9,8 @@ export interface Category {
   parentName?: string;
 }
 
-export function request(method: Cypress.HttpMethod, url: string, token?: string,
-                        body?: object, qs?: Record<string, string | number>) {
-  return cy.request({
-    method, url, body, qs,
-    headers: token ? { Authorization: "Bearer " + token } : {},
-    failOnStatusCode: false, log: false,
-  });
-}
-
+// Keep the existing response shape for callers that validate their payloads in the tests.
+export const request = sharedRequest<any>;
 export const login = sharedLogin;
 
 export const listCategories = (token: string, qs?: Record<string, string | number>) =>

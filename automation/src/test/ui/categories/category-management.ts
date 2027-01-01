@@ -2,7 +2,7 @@ import {Before, Given, When, Then} from "@badeball/cypress-cucumber-preprocessor
 import {categories, login} from "../../../main/api/categories.client";
 import {appPage} from "../../../main/ui/pages/app.page";
 import {confirmationDialog} from "../../../main/ui/pages/confirmation-dialog.page";
-import {form, list, listPath, readCategoryRow} from "../../../main/ui/pages/categories.page";
+import {form, list, listPath} from "../../../main/ui/pages/categories.page";
 import {CategoryWorld} from "../../support/categories";
 import {parseCategorySpecs} from "../../support/category-spec";
 
@@ -38,13 +38,8 @@ Given("ten numbered categories and Herbs exist", () => {
 });
 
 function names(expected: string[]) {
-  list.rows().should(rows => {
-    expect(Array.from(rows, row => readCategoryRow(row).name)).to.deep.equal(expected);
-  });
-}
-function options(items: Cypress.Chainable<JQuery<HTMLOptionElement>>, values: string[]) {
-  items.should(opts => {
-    expect(Array.from(opts, o => o.textContent)).to.deep.equal(values);
+  list.readRows().should(rows => {
+    expect(rows.map(row => row.name)).to.deep.equal(expected);
   });
 }
 function sorted(key: string, direction: "ascending" | "descending") {
@@ -57,13 +52,13 @@ function formHeading(title: string) {
   form.breadcrumb().should("have.text", "Categories").and("have.attr", "href", listPath);
 }
 function mainSelected() {
-  form.selectedParent().should("have.text", "None (main category)");
+  form.selectedParent().should("equal", "None (main category)");
 }
 function onList() { appPage.waitForPathname(listPath); }
 function numberedRows(expected: string[]) {
   names(expected);
-  list.rows().should(rows => {
-    Array.from(rows, readCategoryRow).forEach((row, i) => {
+  list.readRows().should(rows => {
+    rows.forEach((row, i) => {
       expect(row.id).to.equal(world.id(expected[i]));
       expect(row.parent).to.equal("—");
       expect(row.actionsText).to.contain("Edit").and.contain("Delete");
@@ -186,13 +181,13 @@ Then("refresh, Back and a bookmarked URL restore the search", () => {
   });
 });
 When("I select Indoor from the main-category filter", () => {
-  options(list.filterOptions(), ["All","Indoor","Outdoor"]);
+  list.filterOptions().should("deep.equal", ["All","Indoor","Outdoor"]);
   list.filterByParent(world.id("Indoor"));
 });
 Then("only the two Indoor children appear", () => {
   names(["Ferns","Cactus"]);
-  list.rows().should(rows => {
-    expect(Array.from(rows, row => readCategoryRow(row).parent)).to.deep.equal(["Indoor", "Indoor"]);
+  list.readRows().should(rows => {
+    expect(rows.map(row => row.parent)).to.deep.equal(["Indoor", "Indoor"]);
   });
 });
 When("I search for Cactus, sort Name descending and reset", () => {
@@ -206,7 +201,7 @@ When("I search for Cactus, sort Name descending and reset", () => {
 });
 Then("all rows and default controls are restored", () => {
   list.search().should("have.value","");
-  list.selectedFilter().should("have.text","All");
+  list.selectedFilter().should("equal","All");
   sorted("id","ascending");
   cy.location("search").should(query => {
     const params = new URLSearchParams(query);
@@ -231,15 +226,15 @@ Then("main categories precede Indoor and Outdoor children", () => {
 Then("children precede main categories and refresh retains the sort", () => {
   function verify() {
     sorted("parent","descending");
-    list.rows().should(rows => {
-      const ordered = Array.from(rows, row => readCategoryRow(row).name);
+    list.readRows().should(rows => {
+      const ordered = rows.map(row => row.name);
       expect(ordered.slice(0,2)).to.deep.equal(["Roses","Ferns"]);
       expect(ordered.slice(2)).to.have.members(["Indoor","Outdoor"]);
     });
   }
   verify();
-  list.rows().then(rows => {
-    const order = Array.from(rows, row => readCategoryRow(row).name);
+  list.readRows().then(rows => {
+    const order = rows.map(row => row.name);
     cy.reload();
     verify();
     names(order);
@@ -247,13 +242,16 @@ Then("children precede main categories and refresh retains the sort", () => {
   list.actionHeaderControls().should("not.exist");
 });
 Then("Indoor is visible in the unfiltered list", () => {
-  list.rows().should("be.visible");
-  names(["Indoor"]);
+  list.readRows().should(rows => {
+    expect(rows.map(row => ({name: row.name, visible: row.visible}))).to.deep.equal([
+      {name: "Indoor", visible: true},
+    ]);
+  });
 });
 Then("the empty state has no records or summary", () => {
   list.search().should("have.value","zzznomatch");
   list.empty().should("have.text","No category found");
-  list.rows().should("not.exist");
+  list.readRows().should("have.length", 0);
   list.summary().should("have.text","");
 });
 
@@ -271,7 +269,7 @@ When("I enter {string}", enterName);
 When("I save {string} under {string}", (name: string, parent: string) => {
   enterName(name);
   form.selectParent(parent);
-  form.selectedParent().should("have.text", parent);
+  form.selectedParent().should("equal", parent);
   form.submit();
 });
 When("I save the name {string}", (name: string) => {
@@ -282,7 +280,7 @@ When("I save the form", () => form.submit());
 When("I save while observing the pending request", () => {
   const submission = form.holdNextSubmission();
   form.submit();
-  form.saveButton().should("be.disabled").then(() => submission.release());
+  form.saveDisabled().should("equal", true).then(() => submission.release());
   submission.waitForResponse();
 });
 Then("the category is created", () => {
@@ -293,14 +291,14 @@ Then("dismissing the alert leaves trimmed Herbs in the list and edit form", () =
   list.dismiss();
   list.alert().should("not.exist");
   names(["Herbs"]);
-  list.rows().then(rows => list.edit(readCategoryRow(rows[0]).id));
+  list.readRows().then(rows => list.edit(rows[0].id));
   form.name().should("have.value","Herbs");
   mainSelected();
 });
-Then("only main categories are offered as parents", () => options(form.parentOptions(), ["None (main category)","Indoor","Outdoor"]));
+Then("only main categories are offered as parents", () => form.parentOptions().should("deep.equal", ["None (main category)","Indoor","Outdoor"]));
 Then("the list shows {string} under {string}", (name: string, parent: string) => {
-  list.rows().should(rows => {
-    expect(Array.from(rows, readCategoryRow).some(row => row.name === name && row.parent === parent)).to.equal(true);
+  list.readRows().should(rows => {
+    expect(rows.some(row => row.name === name && row.parent === parent)).to.equal(true);
   });
 });
 Then("the name error is {string}", (message: string) => {
@@ -324,13 +322,13 @@ Then("the edit form excludes Herbs from its parent options", () => {
   formHeading("Edit Category");
   form.name().should("have.value","Herbs");
   mainSelected();
-  options(form.parentOptions(),["None (main category)","Indoor"]);
+  form.parentOptions().should("deep.equal", ["None (main category)","Indoor"]);
 });
 Then("the renamed main category retains its ID", () => {
   onList();
   list.alert().should("contain.text","Category updated successfully");
-  list.rows().should(rows => {
-    const row = Array.from(rows, readCategoryRow).find(item => item.id === world.id("Herbs"));
+  list.readRows().should(rows => {
+    const row = rows.find(item => item.id === world.id("Herbs"));
     expect(row?.name).to.equal("Greens");
     expect(row?.parent).to.equal("—");
   });
@@ -385,7 +383,7 @@ Then("the dismissible error reports two children and all records remain", () => 
   list.dismiss();
   list.alert().should("not.exist");
   names(["Indoor","Ferns","Cactus"]);
-  list.rows().should(rows => {
-    expect(Array.from(rows, row => readCategoryRow(row).parent)).to.deep.equal(["—","Indoor","Indoor"]);
+  list.readRows().should(rows => {
+    expect(rows.map(row => row.parent)).to.deep.equal(["—","Indoor","Indoor"]);
   });
 });

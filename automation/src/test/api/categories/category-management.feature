@@ -113,16 +113,18 @@ Feature: Admin category management via API
     And the response omits the data property
     And Herbs cannot be retrieved
 
-  @TC-CAT-API-014
-  Scenario: Category list access for Guest
-    Given the user is authenticated as a Guest
+  Scenario Outline: Category list access for <role>
+    Given the user is authenticated as a <role>
     When I request the category list
-    Then the response is 401 with message "Authentication required"
+    Then the response is <status> with message "<message>"
     And the response data is absent or null
 
-  @TC-CAT-API-015
-  Scenario: Category list access for Client
-    Given the user is authenticated as a Client
-    When I request the category list
-    Then the response is 403 with message "You do not have permission to access this resource"
-    And the response data is absent or null
+    @TC-CAT-API-014
+    Examples: Guest without a token
+      | role  | status | message                 |
+      | Guest | 401    | Authentication required |
+
+    @TC-CAT-API-015
+    Examples: Authenticated Client
+      | role   | status | message                                            |
+      | Client | 403    | You do not have permission to access this resource |
