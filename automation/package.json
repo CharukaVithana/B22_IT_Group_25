@@ -11,6 +11,12 @@
     "open": "cypress open",
     "typecheck": "tsc --noEmit"
   },
+  "cypress-cucumber-preprocessor": {
+    "stepDefinitions": [
+      "src/test/common/**/*.ts",
+      "src/test/[filepath].ts"
+    ]
+  },
   "devDependencies": {
     "@badeball/cypress-cucumber-preprocessor": "21.0.3",
     "@bahmutov/cypress-esbuild-preprocessor": "2.2.2",

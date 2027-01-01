@@ -1,3 +1,5 @@
+import { confirmationDialog } from "./confirmation-dialog.page";
+
 const byTestId = (id: string) => cy.get(`[data-testid="${id}"]`);
 
 function waitForList(action: () => void) {
@@ -52,6 +54,6 @@ export const salesPage = {
     cy.get(`#sales-body tr[data-id="${id}"] .btn-delete`).click(),
   confirmDelete: () =>
     waitForList(() => {
-      byTestId("confirm-ok").click();
+      confirmationDialog.confirm();
     }),
 };

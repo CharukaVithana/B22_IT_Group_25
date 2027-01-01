@@ -1,4 +1,5 @@
 import {categories, Category, request} from "../../main/api/categories.client";
+import {apiContext} from "./api-context";
 
 // A fresh instance per scenario. Cleanup uses only IDs returned by successful creates.
 export class CategoryWorld {
@@ -8,6 +9,14 @@ export class CategoryWorld {
   plant?: {id: number; categoryId: number};
   response!: Cypress.Response<any>;
 
+  private activeToken() {
+    return this.token || apiContext.token || "";
+  }
+
+  private cleanupToken() {
+    return this.token || apiContext.adminToken || apiContext.token || "";
+  }
+
   id(name: string) {
     const record = this.records.get(name);
     if (!record) throw new Error("Missing fixture category " + name);
@@ -15,7 +24,7 @@ export class CategoryWorld {
   }
 
   call(method: Cypress.HttpMethod, suffix = "", body?: object, qs?: Record<string, string | number>) {
-    return request(method, categories + suffix, this.token, body, qs);
+    return request(method, categories + suffix, this.activeToken(), body, qs);
   }
 
   requireEmpty() {
@@ -38,7 +47,7 @@ export class CategoryWorld {
   }
 
   seedPlant() {
-    return request("POST", "/api/admin/plants", this.token, {
+    return request("POST", "/api/admin/plants", this.activeToken(), {
       name: "Fern " + this.id("Ferns"), categoryId: this.id("Ferns"), price: 10, quantity: 3,
     }).then(({status, body}) => {
       expect(status).to.equal(201);
@@ -53,7 +62,7 @@ export class CategoryWorld {
 
     const failures: string[] = [];
     for (const path of paths) {
-      request("DELETE", path, this.token).then(({status}) => {
+      request("DELETE", path, this.cleanupToken()).then(({status}) => {
         if (status !== 200 && status !== 404) failures.push(path + " returned HTTP " + status);
       });
     }

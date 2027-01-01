@@ -6,9 +6,9 @@ Feature: Client registration, authentication and account lifecycle
     Given a guest has valid registration details
     And the admin is logged in
     When the guest registers
-    Then the response status code should be 201
-    And the response success flag should be "true"
-    And the response message should be "Registration successful. Please log in."
+    Then the response status is 201
+    And the response success is true
+    And the response message is "Registration successful. Please log in."
     And the response should contain the client's details with role "CLIENT" and status "ACTIVE"
     And the user list should show the client with role "CLIENT" and status "ACTIVE"
 
@@ -17,8 +17,8 @@ Feature: Client registration, authentication and account lifecycle
     Given a guest has valid registration details
     And the admin is logged in
     When the guest registers with the extra role "ADMIN"
-    Then the response status code should be 201
-    And the response message should be "Registration successful. Please log in."
+    Then the response status is 201
+    And the response message is "Registration successful. Please log in."
     And the response should contain the client's details with role "CLIENT" and status "ACTIVE"
     And the user list should show the client with role "CLIENT" and status "ACTIVE"
 
@@ -27,20 +27,20 @@ Feature: Client registration, authentication and account lifecycle
     Given a guest has valid registration details
     When the guest registers with these changes:
       | email | eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com |
-    Then the response status code should be 400
-    And the response success flag should be "false"
-    And the response message should be "Validation failed"
-    And the only field error should be "Email must not exceed 100 characters" for "email"
+    Then the response status is 400
+    And the response success is false
+    And the response message is "Validation failed"
+    And the only field error is "Email must not exceed 100 characters" for "email"
 
   @TC-CRAUM-API-04
   Scenario: Email format validation takes precedence over a duplicate username
     Given a client has registered on the Client App
     When the guest registers with these changes:
       | email | kamal.example.com |
-    Then the response status code should be 400
-    And the response success flag should be "false"
-    And the response message should be "Validation failed"
-    And the only field error should be "Please enter a valid email address" for "email"
+    Then the response status is 400
+    And the response success is false
+    And the response message is "Validation failed"
+    And the only field error is "Please enter a valid email address" for "email"
 
   @TC-CRAUM-API-05
   Scenario: The admin username is rejected when entered in upper case
@@ -48,9 +48,9 @@ Feature: Client registration, authentication and account lifecycle
     And the admin is logged in
     When the guest registers with these changes:
       | username | ADMIN |
-    Then the response status code should be 409
-    And the response success flag should be "false"
-    And the only field error should be "Username is already taken" for "username"
+    Then the response status is 409
+    And the response success is false
+    And the only field error is "Username is already taken" for "username"
     But no account should be created for the guest
 
   @TC-CRAUM-API-06
@@ -59,9 +59,9 @@ Feature: Client registration, authentication and account lifecycle
     And the admin is logged in
     And the admin deactivates the client
     When another guest registers with the email of that client
-    Then the response status code should be 409
-    And the response success flag should be "false"
-    And the only field error should be "Email is already registered" for "email"
+    Then the response status is 409
+    And the response success is false
+    And the only field error is "Email is already registered" for "email"
 
   @TC-CRAUM-API-07
   Scenario: A logged-in client can see their own account details
@@ -69,8 +69,8 @@ Feature: Client registration, authentication and account lifecycle
     And the client is logged in
     And the admin is logged in
     When the client requests their account details
-    Then the response status code should be 200
-    And the response message should be "Account details retrieved successfully"
+    Then the response status is 200
+    And the response message is "Account details retrieved successfully"
     And the response should contain the client's id
     And the response should contain the client's details with role "CLIENT" and status "ACTIVE"
 
@@ -80,8 +80,8 @@ Feature: Client registration, authentication and account lifecycle
     And the admin is logged in
     And the admin deactivates the client
     When the admin lists the users with status "INACTIVE"
-    Then the response status code should be 200
-    And the response message should be "Users retrieved successfully"
+    Then the response status is 200
+    And the response message is "Users retrieved successfully"
     And the returned users should all have status "INACTIVE"
     And the client should be in the returned users
 
@@ -90,18 +90,18 @@ Feature: Client registration, authentication and account lifecycle
     Given a client has registered on the Client App
     And the client is logged in
     When the client requests the user list
-    Then the response status code should be 403
-    And the response success flag should be "false"
-    And the response message should be "You do not have permission to access this resource"
-    But no data should be returned
+    Then the response status is 403
+    And the response success is false
+    And the response message is "You do not have permission to access this resource"
+    But the response data is absent or null
 
   @TC-CRAUM-API-10
   Scenario: The admin deactivates an active client
     Given a client has registered on the Client App
     And the admin is logged in
     When the admin deactivates the client
-    Then the response status code should be 200
-    And the response message should be "User deactivated successfully."
+    Then the response status is 200
+    And the response message is "User deactivated successfully."
     And the response should contain the client's id
     And the response should contain the client's details with role "CLIENT" and status "INACTIVE"
     And the user list should show the client with role "CLIENT" and status "INACTIVE"
@@ -112,17 +112,17 @@ Feature: Client registration, authentication and account lifecycle
     And the admin is logged in
     And the admin deactivates the client
     When the admin deactivates the client
-    Then the response status code should be 409
-    And the response success flag should be "false"
-    And the response message should be "User is already inactive"
+    Then the response status is 409
+    And the response success is false
+    And the response message is "User is already inactive"
 
   @TC-CRAUM-API-12
   Scenario: The admin account cannot be deactivated
     Given the admin is logged in
     When the admin deactivates the default admin account
-    Then the response status code should be 404
-    And the response success flag should be "false"
-    And the response message should be "User not found"
+    Then the response status is 404
+    And the response success is false
+    And the response message is "User not found"
     But the default admin account should still be able to log in
 
   @TC-CRAUM-API-13
@@ -131,8 +131,8 @@ Feature: Client registration, authentication and account lifecycle
     And the admin is logged in
     And the admin deactivates the client
     When the admin activates the client
-    Then the response status code should be 200
-    And the response message should be "User activated successfully."
+    Then the response status is 200
+    And the response message is "User activated successfully."
     And the response should contain the client's id
     And the response should contain the client's details with role "CLIENT" and status "ACTIVE"
     And the user list should show the client with role "CLIENT" and status "ACTIVE"
@@ -144,10 +144,10 @@ Feature: Client registration, authentication and account lifecycle
     And the admin is logged in
     And the admin deactivates the client
     When the client requests their account details
-    Then the response status code should be 401
-    And the response success flag should be "false"
-    And the response message should be "Your account is inactive. Please contact support."
-    But no data should be returned
+    Then the response status is 401
+    And the response success is false
+    And the response message is "Your account is inactive. Please contact support."
+    But the response data is absent or null
 
   @TC-CRAUM-API-15
   Scenario: Reactivating a client does not restore an old session
@@ -157,10 +157,10 @@ Feature: Client registration, authentication and account lifecycle
     And the admin deactivates the client
     And the admin activates the client
     When the client requests their account details
-    Then the response status code should be 401
-    And the response success flag should be "false"
-    And the response message should be "Invalid or expired token"
-    But no data should be returned
+    Then the response status is 401
+    And the response success is false
+    And the response message is "Invalid or expired token"
+    But the response data is absent or null
 
   @known-bug @BUG_009
   Scenario: A deactivated client's token cannot access the admin user list
@@ -169,14 +169,14 @@ Feature: Client registration, authentication and account lifecycle
     And the admin is logged in
     And the admin deactivates the client
     When the client requests the user list
-    Then the response status code should be 401
-    And the response message should be "Your account is inactive. Please contact support."
-    But no data should be returned
+    Then the response status is 401
+    And the response message is "Your account is inactive. Please contact support."
+    But the response data is absent or null
 
   @known-bug @BUG_010
   Scenario: A client registered through the API can log in to the Client App
     Given a client has registered through the API
     When the client logs in to the Client App
-    Then the response status code should be 200
-    And the response message should be "Login successful"
+    Then the response status is 200
+    And the response message is "Login successful"
     And a login token should be issued to the client

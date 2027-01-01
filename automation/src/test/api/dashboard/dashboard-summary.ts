@@ -1,45 +1,33 @@
 import { When, Then } from "@badeball/cypress-cucumber-preprocessor";
 import { getDashboardSummary } from "../../../main/api/dashboard.client";
 import { login } from "../../../main/api/categories.client";
+import { apiContext } from "../../support/api-context";
 
 let response: Cypress.Response<any>;
 
+function save(result: Cypress.Response<any>) {
+  response = result;
+  apiContext.setResponse(result);
+}
+
 When("a Guest requests the dashboard summary", () => {
-  getDashboardSummary().then((result) => {
-    response = result;
-  });
-});
-
-Then("the response is {int} with message {string}", (status: number, message: string) => {
-  expect(response.status).to.equal(status);
-  expect(response.body.success).to.equal(status < 300);
-  expect(response.body.message).to.equal(message);
-});
-
-Then("no dashboard data is returned", () => {
-  expect(response.body.data == null).to.equal(true);
+  getDashboardSummary().then(save);
 });
 
 When("a Client requests the dashboard summary", () => {
   login("Client")
     .then((token) => getDashboardSummary(token))
-    .then((result) => {
-      response = result;
-    });
+    .then(save);
 });
 
 When("someone with a fake token requests the dashboard summary", () => {
-  getDashboardSummary("fake-token").then((result) => {
-    response = result;
-  });
+  getDashboardSummary("fake-token").then(save);
 });
 
 When("an Admin requests the dashboard summary", () => {
   login("Admin")
     .then((token) => getDashboardSummary(token))
-    .then((result) => {
-      response = result;
-    });
+    .then(save);
 });
 
 Then("the summary shows categories, plants, sales and users", () => {

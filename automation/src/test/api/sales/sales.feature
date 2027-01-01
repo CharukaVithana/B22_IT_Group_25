@@ -2,7 +2,7 @@
 Feature: Admin sales via API
 
   Background:
-    Given I have an Admin token
+    Given the user is authenticated as an Admin
 
   @TC-ASD-API-05
   Scenario: Admin can see the sales list
@@ -23,14 +23,14 @@ Feature: Admin sales via API
   Scenario: Reject a sale without a plant and quantity
     When I submit an empty sale
     Then the response is 400 with message "Validation failed"
-    And the "plantId" error is "Plant is required"
-    And the "quantity" error is "Quantity is required"
+    And the field error for "plantId" is "Plant is required"
+    And the field error for "quantity" is "Quantity is required"
 
   @TC-ASD-API-13
   Scenario: Reject a sale of a plant that does not exist
     When I sell 1 of plant ID 99999999
     Then the response is 400 with message "Validation failed"
-    And the "plantId" error is "Plant not found"
+    And the field error for "plantId" is "Plant not found"
 
   @TC-ASD-API-16
   Scenario: Reject deleting a sale that does not exist
@@ -59,7 +59,7 @@ Feature: Admin sales via API
     Given a plant priced 12.50 has 8 in stock
     When I sell 9 of that plant
     Then the response is 400 with message "Validation failed"
-    And the "quantity" error is "Only 8 items available in stock"
+    And the field error for "quantity" is "Only 8 items available in stock"
     And the plant stock is 8
 
   @TC-ASD-API-12
@@ -67,7 +67,7 @@ Feature: Admin sales via API
     Given a plant priced 12.50 has 8 in stock
     When I sell 1.5 of that plant
     Then the response is 400 with message "Validation failed"
-    And the "quantity" error is "Quantity must be a whole number"
+    And the field error for "quantity" is "Quantity must be a whole number"
     And the plant stock is 8
 
   @TC-ASD-API-14

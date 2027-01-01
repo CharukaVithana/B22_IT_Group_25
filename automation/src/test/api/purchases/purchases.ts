@@ -88,28 +88,6 @@ When("the client submits a purchase for quantity {float}", (quantity: number) =>
 });
 
 Then(
-  /^the purchase API response status is (\d+) and success is (true|false)$/,
-  (statusText: string, successText: string) => {
-    const expectedStatus = Number(statusText);
-    const expectedSuccess = successText === "true";
-    expect(world.response.status, "HTTP status").to.equal(expectedStatus);
-    expect(world.response.body.success, "response.success").to.equal(expectedSuccess);
-  },
-);
-
-Then("the purchase API response message is {string}", (message: string) => {
-  expect(world.response.body.message, "response.message").to.equal(message);
-});
-
-Then(
-  "the purchase API error for {string} is {string}",
-  (field: string, expectedMessage: string) => {
-    expect(world.response.body.errors, "response.errors").to.be.an("object");
-    expect(world.response.body.errors?.[field], `errors.${field}`).to.equal(expectedMessage);
-  },
-);
-
-Then(
   "the buy-info response matches the seeded plant name, unit price {float}, and stock {int}",
   (expectedUnitPrice: number, expectedStock: number) => {
     const data = world.response.body.data as BuyInfo | undefined;
