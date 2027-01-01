@@ -15,6 +15,7 @@ export interface SeededPlant {
 
 export interface PurchaseClientSession {
   username: string;
+  password: string;
   token: string;
 }
 
@@ -52,24 +53,28 @@ export class PurchaseWorld {
     });
   }
 
-  createAuthenticatedClient(): Cypress.Chainable<PurchaseClientSession> {
+  private registerClientSession(): Cypress.Chainable<PurchaseClientSession> {
     return cy.registerClient().then((registered) =>
-      loginClientAccount(registered.username, registered.password).then((token) => {
-        const session = { username: registered.username, token };
-        this.client = session;
-        return session;
-      }),
+      loginClientAccount(registered.username, registered.password).then((token) => ({
+        username: registered.username,
+        password: registered.password,
+        token,
+      })),
     );
   }
 
+  createAuthenticatedClient(): Cypress.Chainable<PurchaseClientSession> {
+    return this.registerClientSession().then((session) => {
+      this.client = session;
+      return session;
+    });
+  }
+
   createSecondAuthenticatedClient(): Cypress.Chainable<PurchaseClientSession> {
-    return cy.registerClient().then((registered) =>
-      loginClientAccount(registered.username, registered.password).then((token) => {
-        const session = { username: registered.username, token };
-        this.secondClient = session;
-        return session;
-      }),
-    );
+    return this.registerClientSession().then((session) => {
+      this.secondClient = session;
+      return session;
+    });
   }
 
   seedPlant(name: string, unitPrice: number, stock: number): Cypress.Chainable<SeededPlant> {
@@ -131,27 +136,19 @@ export class PurchaseWorld {
     }
     const token = this.adminToken;
 
+    const deleteInReverse = (ids: number[], basePath: string, allowedStatuses: number[]) => {
+      for (const id of [...ids].reverse()) {
+        request("DELETE", `${basePath}/${id}`, token).then((res) => {
+          expect(allowedStatuses).to.include(res.status);
+        });
+      }
+    };
+
     const deleteTrackedAndRemaining = () => {
-      for (const saleId of [...this.ownedSaleIds].reverse()) {
-        request("DELETE", `/api/admin/sales/${saleId}`, token).then((res) => {
-          expect([200, 404]).to.include(res.status);
-        });
-      }
-      for (const plantId of [...this.ownedPlantIds].reverse()) {
-        request("DELETE", `/api/admin/plants/${plantId}`, token).then((res) => {
-          expect([200, 404, 409]).to.include(res.status);
-        });
-      }
-      for (const subId of [...this.ownedSubCategoryIds].reverse()) {
-        request("DELETE", `/api/admin/categories/${subId}`, token).then((res) => {
-          expect([200, 404, 409]).to.include(res.status);
-        });
-      }
-      for (const mainId of [...this.ownedMainCategoryIds].reverse()) {
-        request("DELETE", `/api/admin/categories/${mainId}`, token).then((res) => {
-          expect([200, 404, 409]).to.include(res.status);
-        });
-      }
+      deleteInReverse(this.ownedSaleIds, "/api/admin/sales", [200, 404]);
+      deleteInReverse(this.ownedPlantIds, "/api/admin/plants", [200, 404, 409]);
+      deleteInReverse(this.ownedSubCategoryIds, "/api/admin/categories", [200, 404, 409]);
+      deleteInReverse(this.ownedMainCategoryIds, "/api/admin/categories", [200, 404, 409]);
     };
 
     if (this.client?.username) {

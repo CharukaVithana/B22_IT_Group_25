@@ -48,11 +48,11 @@ When("the client requests buy-info for nonexistent plant ID {int}", (plantId: nu
   });
 });
 
-When("the client submits a purchase with quantity omitted", () => {
-  expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
-  return loadPurchasePayload("purchase-missing-quantity.json", {
-    plantId: world.plant!.id,
-  }).then((payload) =>
+function submitPurchasePayload(
+  fixtureName: "purchase-plant.json" | "purchase-missing-quantity.json",
+  values: Record<string, string | number | boolean | null>,
+) {
+  return loadPurchasePayload(fixtureName, values).then((payload) =>
     createPurchase(world.client.token, payload).then((res) => {
       world.response = res;
       const data = res.body?.data as PurchaseRecord | undefined;
@@ -61,22 +61,38 @@ When("the client submits a purchase with quantity omitted", () => {
       }
     }),
   );
+}
+
+function seedClientPurchase(
+  token: string,
+  plantId: number,
+  quantity: number,
+  label: string,
+): Cypress.Chainable<number> {
+  return loadPurchasePayload("purchase-plant.json", { plantId, quantity }).then((payload) =>
+    createPurchase(token, payload).then((res) => {
+      expect(res.status, label).to.equal(201);
+      const id = res.body.data?.id as number;
+      expect(id, `${label} ID`).to.be.a("number");
+      world.trackSale(id);
+      return id;
+    }),
+  );
+}
+
+When("the client submits a purchase with quantity omitted", () => {
+  expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
+  return submitPurchasePayload("purchase-missing-quantity.json", {
+    plantId: world.plant!.id,
+  });
 });
 
 When("the client submits a purchase for quantity {float}", (quantity: number) => {
   expect(world.plant, "Seeded plant must exist").to.not.be.undefined;
-  return loadPurchasePayload("purchase-plant.json", {
+  return submitPurchasePayload("purchase-plant.json", {
     plantId: world.plant!.id,
     quantity,
-  }).then((payload) =>
-    createPurchase(world.client.token, payload).then((res) => {
-      world.response = res;
-      const data = res.body?.data as PurchaseRecord | undefined;
-      if (res.status === 201 && data?.id) {
-        world.trackSale(data.id);
-      }
-    }),
-  );
+  });
 });
 
 Then(
@@ -128,29 +144,22 @@ Given("a second authenticated client for purchase API tests", () => {
 Given("the following client purchases exist:", (table: DataTable) => {
   for (const row of table.hashes()) {
     const plantName = row.plant;
-    const price = Number(row.price);
-    const stock = Number(row.stock);
-    const quantity = Number(row.quantity);
     const isSecond = row.client === "second";
-    world.seedPlant(plantName, price, stock).then((seeded) => {
+    world.seedPlant(plantName, Number(row.price), Number(row.stock)).then((seeded) => {
       const token = isSecond ? world.secondClient!.token : world.client.token;
-      return loadPurchasePayload("purchase-plant.json", {
-        plantId: seeded.id,
-        quantity,
-      }).then((payload) =>
-        createPurchase(token, payload).then((res) => {
-          expect(res.status, `Seed ${row.client} purchase of ${plantName}`).to.equal(201);
-          const id = res.body.data?.id as number;
-          expect(id, "Seeded purchase ID").to.be.a("number");
-          world.trackSale(id);
-          if (isSecond) {
-            world.clientBPurchaseId = id;
-          } else {
-            world.createdPurchaseIds.push(id);
-            world.clientAPurchaseId = id;
-          }
-        }),
-      );
+      return seedClientPurchase(
+        token,
+        seeded.id,
+        Number(row.quantity),
+        `Seed ${row.client} purchase of ${plantName}`,
+      ).then((id) => {
+        if (isSecond) {
+          world.clientBPurchaseId = id;
+        } else {
+          world.createdPurchaseIds.push(id);
+          world.clientAPurchaseId = id;
+        }
+      });
     });
   }
 });
@@ -160,40 +169,15 @@ Given(
   (quantity: number, plantAlias: string) => {
     const plant = world.plants.get(plantAlias);
     expect(plant, `Seeded plant ${plantAlias}`).to.not.be.undefined;
-    return loadPurchasePayload("purchase-plant.json", {
-      plantId: plant!.id,
+    return seedClientPurchase(
+      world.client.token,
+      plant!.id,
       quantity,
-    }).then((payload) =>
-      createPurchase(world.client.token, payload).then((res) => {
-        expect(res.status, `Seed purchase of ${plantAlias}`).to.equal(201);
-        const id = res.body.data?.id as number;
-        expect(id, "Seeded purchase ID").to.be.a("number");
-        world.trackSale(id);
-        world.createdPurchaseIds.push(id);
-        world.clientAPurchaseId = id;
-      }),
-    );
-  },
-);
-
-Given(
-  "the second client has purchased {int} unit of {string}",
-  (quantity: number, plantAlias: string) => {
-    const plant = world.plants.get(plantAlias);
-    expect(plant, `Seeded plant ${plantAlias}`).to.not.be.undefined;
-    expect(world.secondClient, "Second client session").to.not.be.undefined;
-    return loadPurchasePayload("purchase-plant.json", {
-      plantId: plant!.id,
-      quantity,
-    }).then((payload) =>
-      createPurchase(world.secondClient!.token, payload).then((res) => {
-        expect(res.status, `Seed second client purchase of ${plantAlias}`).to.equal(201);
-        const id = res.body.data?.id as number;
-        expect(id, "Second client purchase ID").to.be.a("number");
-        world.trackSale(id);
-        world.clientBPurchaseId = id;
-      }),
-    );
+      `Seed purchase of ${plantAlias}`,
+    ).then((id) => {
+      world.createdPurchaseIds.push(id);
+      world.clientAPurchaseId = id;
+    });
   },
 );
 
@@ -203,18 +187,14 @@ Given(
     const plant = world.plants.get(plantAlias);
     expect(plant, `Seeded plant ${plantAlias}`).to.not.be.undefined;
     for (let i = 0; i < count; i += 1) {
-      loadPurchasePayload("purchase-plant.json", {
-        plantId: plant!.id,
+      seedClientPurchase(
+        world.client.token,
+        plant!.id,
         quantity,
-      }).then((payload) =>
-        createPurchase(world.client.token, payload).then((res) => {
-          expect(res.status, `Seed purchase #${i + 1}`).to.equal(201);
-          const id = res.body.data?.id as number;
-          expect(id, `Purchase #${i + 1} ID`).to.be.a("number");
-          world.trackSale(id);
-          world.createdPurchaseIds.push(id);
-        }),
-      );
+        `Seed purchase #${i + 1}`,
+      ).then((id) => {
+        world.createdPurchaseIds.push(id);
+      });
     }
   },
 );

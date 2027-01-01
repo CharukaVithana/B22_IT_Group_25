@@ -1,5 +1,5 @@
 import { Before, DataTable, Given, Then, When } from "@badeball/cypress-cucumber-preprocessor";
-import { createPurchase, listPurchases, loginClientAccount } from "../../../main/api/purchases.client";
+import { createPurchase, listPurchases } from "../../../main/api/purchases.client";
 import { formatColomboDateTime } from "../../../main/support/date-format";
 import { BuyPlantPage } from "../../../main/ui/pages/buy-plant.page";
 import { MyPurchasesPage } from "../../../main/ui/pages/my-purchases.page";
@@ -18,12 +18,7 @@ afterEach(() => {
 });
 
 Given("a signed-in client for purchase UI tests", () => {
-  return cy.registerClient().then((registered) =>
-    loginClientAccount(registered.username, registered.password).then((token) => {
-      world.client = { username: registered.username, token };
-      return cy.loginToClientApp(registered);
-    }),
-  );
+  return world.createAuthenticatedClient().then((session) => cy.loginToClientApp(session));
 });
 
 Given(
