@@ -2,30 +2,34 @@
 
 Student index: `224204H`. Run Cypress with the Cucumber feature for the layer you want to test.
 
-## Prepare the database
+## Test data
 
-Start the QA Training App JAR with a dedicated MySQL test database containing the catalog fixture below. Use a separate database for Member 1's Category Management suite, which starts with zero categories. Both features read existing plant records and depends on exact pagination totals.
+You do not need to add any plants by hand. Each feature creates its own categories and plants before it starts and deletes them after it finishes. The code is in `src/test/support/plant-catalog.ts`.
 
-Create these category relationships in the Admin App:
+Use a test database with **no other plants**, because the cases check exact totals. If the database has other plants, the run stops and lists their names so you can delete them first.
+
+The tests create these categories:
 
 - **Indoor** → **Ferns**, **Succulent**
 - **Outdoor** → **Herbs**
 
-Use Charuka's existing fixture if available. If setting it up from scratch, use the values below for the workbook's pagination, filtering, search, price, and stock checks. The example values can vary within the constraints below.
+They also create these 16 plants, 14 under Indoor and 2 under Outdoor:
 
 | Plant | Category | Price | Quantity |
 | --- | --- | ---: | ---: |
 | Aloe Vera | Succulent | 12.50 | 20 |
 | Jade Plant | Succulent | 25.00 | 5 |
 | Boston Fern | Ferns | 18.75 | 4 |
-| Maidenhair Fern | Ferns | 30.00 | 5 (example) |
-| Basil Pot | Herbs | 6.00 (example) | 0 |
-| Mint Pot | Herbs | 7.00 (example) | 5 (example) |
-| Test Plant 7 through Test Plant 16 | Succulent | 1.00 through 10.00 (examples) | 5 each (example) |
+| Maidenhair Fern | Ferns | 30.00 | 20 |
+| Basil Pot | Herbs | 10.00 | 0 |
+| Mint Pot | Herbs | 8.00 | 20 |
+| Test Plant 7 through Test Plant 16 | Succulent | 1.00 each | 20 each |
 
-Use exactly **16 plants**, with **14 under Indoor** and **2 under Outdoor**. Keep prices for Basil Pot, Mint Pot, and the ten numbered plants below 12.50 so the price-sort case has the expected top four. Keep plant ID `999999` unused for the missing-details case. Start with an active Client account named `user` because `TC-CCD-UI-002` currently checks that username in the header. If its seeded password was changed, set `CYPRESS_CLIENT_PASSWORD` in the terminal.
+The numbered names have no leading zeros, while the workbook lists Test Plant 01 through Test Plant 10.
 
-Use the numbered names without leading zeros. The current API assertions expect these names, while the workbook lists Test Plant 01 through Test Plant 10.
+`TC-CCD-UI-002` registers its own Client account, and the shared cleanup deactivates it after the test. The app cannot delete users, so each run leaves one deactivated account in the database.
+
+`TC-CCD-API-014` uses the shared login helper, which logs in with the Client account that the app creates on its first start. If you changed that account's login, set `CYPRESS_CLIENT_USERNAME` and `CYPRESS_CLIENT_PASSWORD` in the terminal.
 
 Follow the [shared app startup instructions](README.md#start-the-qa-training-app), then open a separate PowerShell terminal at the repository root. Use Node.js 22.
 
@@ -48,4 +52,4 @@ Set `CYPRESS_BASE_URL` to the running app's URL. Run the two commands sequential
 
 See the [Jenkins guide](../README.md#run-in-jenkins) for the group pipeline. Use these Cypress commands to run only your features.
 
-If TC-CCD-UI-008 fails, verify Basil Pot has zero stock and compare the public API with the UI. BUG_018 records a mismatch between the two.
+`TC-CCD-UI-008` is tagged `@known-bug @BUG_018` and is expected to fail until the app is fixed. BUG_018 records that the UI does not match the public API for Basil Pot, which has zero stock. If the case fails, check that it is for this reason.

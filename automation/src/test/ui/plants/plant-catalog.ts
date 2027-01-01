@@ -1,15 +1,16 @@
-import {Before, Given, Then, When} from "@badeball/cypress-cucumber-preprocessor";
+import {Before, DataTable, Given, Then, When} from "@badeball/cypress-cucumber-preprocessor";
 import {appPage} from "../../../main/ui/pages/app.page";
 import {clientHeader} from "../../../main/ui/pages/client-header.page";
 import {catalog, catalogPath, PlantCard} from "../../../main/ui/pages/plant-catalog.page";
 import {createCatalog, deleteCatalog} from "../../support/plant-catalog";
 
-const defaultClient = {
-  username: Cypress.env("CLIENT_USERNAME") ?? "user",
-  password: Cypress.env("CLIENT_PASSWORD") ?? "User@123",
-};
+interface PageSeen {
+  summary: string;
+  cards: PlantCard[];
+}
 
-let firstPageIds: string[] = [];
+let pagesSeen: PageSeen[] = [];
+let clientUsername = "";
 
 before(() => {
   createCatalog();
@@ -20,7 +21,8 @@ after(() => {
 });
 
 Before(() => {
-  firstPageIds = [];
+  pagesSeen = [];
+  clientUsername = "";
 });
 
 const namesOf = (cards: PlantCard[]) => cards.map(({name}) => name);
@@ -29,14 +31,31 @@ function expectPathname(expected: string) {
   appPage.pathname().then(pathname => expect(pathname, "page path").to.equal(expected));
 }
 
-function expectSummary(expected: string) {
-  catalog.readSummary().then(summary => expect(summary, "list summary").to.equal(expected));
+function rememberPage() {
+  catalog.readSummary().then(summary => {
+    catalog.readCards().then(cards => {
+      pagesSeen.push({summary, cards});
+    });
+  });
 }
+
+const cardsSeen = () => pagesSeen.flatMap(({cards}) => cards);
+
+/** Uses the same words as the tables in the feature file. */
+const stockAndBuy = (plant: {stockLabel: string; stockColour: string; buyEnabled: boolean}) => ({
+  "stock": plant.stockLabel,
+  "badge colour": plant.stockColour,
+  "Buy button": plant.buyEnabled ? "enabled" : "disabled",
+});
 
 Given("I open the Plant Catalog as a Guest", () => catalog.visit());
 
-When("I log in as the default Client", () => {
-  cy.loginToClientApp(defaultClient);
+// A new account for this scenario only. The global afterEach in main/support/e2e.js deactivates it.
+When("I log in as a newly registered Client", () => {
+  cy.registerClient().then(client => {
+    clientUsername = client.username;
+    cy.loginToClientApp(client);
+  });
   catalog.visit();
 });
 
@@ -61,7 +80,7 @@ Then("the Client header shows the username and account links", () => {
       usernameVisible: true,
       purchasesVisible: true,
       logoutVisible: true,
-      username: defaultClient.username,
+      username: clientUsername,
     });
   });
 });
@@ -73,33 +92,27 @@ Then("the Plant Catalog is displayed at its URL", () => {
   catalog.readTitleText().then(title => expect(title).to.equal("Plant Catalog"));
 });
 
-Then("page one shows twelve plants", () => {
-  expectSummary("Showing 1–12 of 16 plants");
-  catalog.readCards().then(cards => {
-    expect(cards).to.have.length(12);
-    firstPageIds = cards.map(({id}) => id);
-  });
+When("I browse both pages of the catalog", () => {
+  rememberPage();
+  catalog.goToNextPage();
+  rememberPage();
 });
 
-When("I go to page two", () => catalog.goToNextPage());
-
-Then("page two shows the remaining four plants without duplicates", () => {
-  expectSummary("Showing 13–16 of 16 plants");
-  catalog.readCards().then(cards => {
-    expect(cards).to.have.length(4);
-    const allIds = [...firstPageIds, ...cards.map(({id}) => id)];
-    expect(new Set(allIds).size, "different plants on both pages").to.equal(16);
-  });
+Then("the pages show:", (table: DataTable) => {
+  const actual = pagesSeen.map(({summary, cards}) => ({plants: String(cards.length), summary}));
+  expect(actual).to.deep.equal(table.hashes());
 });
 
-Then("the Aloe Vera card shows its expected details", () => {
-  catalog.readCard("Aloe Vera").then(card => {
-    expect(card.name).to.equal("Aloe Vera");
-    expect(card.category).to.include("Succulent");
-    expect(card.price).to.equal("12.50");
-    expect(card.stockLabel).to.equal("In Stock");
-    expect(card.stockColour).to.equal("green");
-    expect(card.buyEnabled, "Buy button enabled").to.equal(true);
+Then("no plant appears twice", () => {
+  const ids = cardsSeen().map(({id}) => id);
+  expect(new Set(ids).size, "number of different plants").to.equal(ids.length);
+});
+
+Then("the {string} card shows:", (name: string, table: DataTable) => {
+  const {category, ...expected} = table.rowsHash();
+  catalog.readCard(name).then(card => {
+    expect(card.category).to.include(category);
+    expect({price: card.price, ...stockAndBuy(card)}).to.deep.equal(expected);
   });
 });
 
@@ -143,46 +156,38 @@ Then("the catalog shows No plants found", () => {
   catalog.readEmptyMessage().then(message => expect(message).to.equal("No plants found"));
 });
 
-Then("the category filter shows the main categories and sub-categories", () => {
-  catalog.readCategoryOptions().then(options => {
-    expect(options).to.deep.equal([
-      "All categories", "All Indoor", "Ferns", "Succulent", "All Outdoor", "Herbs",
-    ]);
-  });
+Then("the category filter shows:", (table: DataTable) => {
+  catalog.readCategoryOptions().then(options => expect(options).to.deep.equal(table.raw().flat()));
 });
 
-When("I select the Indoor category group", () => catalog.filterByCategory("All Indoor"));
+When("I filter the catalog by {string}", (category: string) => catalog.filterByCategory(category));
 
-Then("the Indoor results span two pages and exclude Outdoor herbs", () => {
-  expectSummary("Showing 1–12 of 14 plants");
-  catalog.readCards().then(firstPage => {
-    expect(firstPage).to.have.length(12);
-    catalog.goToNextPage();
-    expectSummary("Showing 13–14 of 14 plants");
-    catalog.readCards().then(secondPage => {
-      expect(secondPage).to.have.length(2);
-      const allNames = namesOf([...firstPage, ...secondPage]);
-      expect(allNames).to.include.members(["Boston Fern", "Maidenhair Fern"]);
-      expect(allNames).not.to.include("Basil Pot");
-      expect(allNames).not.to.include("Mint Pot");
-    });
-  });
+Then("the results include {string} and {string}", (first: string, second: string) => {
+  expect(namesOf(cardsSeen())).to.include.members([first, second]);
+});
+
+Then("the results do not include {string} or {string}", (first: string, second: string) => {
+  const names = namesOf(cardsSeen());
+  expect(names, "plants on the pages").not.to.be.empty;
+  expect(names).not.to.include(first);
+  expect(names).not.to.include(second);
 });
 
 When("I sort plants by price from high to low", () => catalog.sortBy("Price (high to low)"));
 
-Then("the four highest-priced plants are in the expected order", () => {
-  catalog.readUrlQuery().then(query => {
-    expect(query).to.include("sortBy=price").and.to.include("sortDir=desc");
-  });
+Then("the first plants on the page are:", (table: DataTable) => {
+  const expected = table.hashes();
   catalog.readCards().then(cards => {
     expect(cards).to.have.length(12);
-    expect(cards.slice(0, 4).map(({name, price}) => [name, price])).to.deep.equal([
-      ["Maidenhair Fern", "30.00"],
-      ["Jade Plant", "25.00"],
-      ["Boston Fern", "18.75"],
-      ["Aloe Vera", "12.50"],
-    ]);
+    const actual = cards.slice(0, expected.length).map(({name, price}) => ({name, price}));
+    expect(actual).to.deep.equal(expected);
+  });
+});
+
+Then("the page address contains {string} and {string}", (first: string, second: string) => {
+  catalog.readUrlQuery().then(query => {
+    expect(query).to.include(first);
+    expect(query).to.include(second);
   });
 });
 
@@ -192,17 +197,11 @@ Then("I am sent to the Client Login page", () => expectPathname("/client/login")
 
 When("I open Plant Details for Aloe Vera", () => catalog.openPlant("Aloe Vera"));
 
-Then("Aloe Vera details show the expected category price and stock", () => {
+Then("the plant details show:", (table: DataTable) => {
   appPage.pathname().then(pathname => expect(pathname).to.match(/^\/client\/plants\/\d+$/));
   catalog.readDetails().then(details => {
-    expect(details).to.deep.equal({
-      name: "Aloe Vera",
-      category: "Indoor > Succulent",
-      price: "12.50",
-      stockLabel: "In Stock",
-      stockColour: "green",
-      buyEnabled: true,
-    });
+    const {name, category, price} = details;
+    expect({name, category, price, ...stockAndBuy(details)}).to.deep.equal(table.rowsHash());
   });
 });
 
