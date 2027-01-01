@@ -15,7 +15,6 @@ Before(() => {
   world = new PlantWorld();
 });
 
-// Deletes the sales, plants and categories that the test created.
 afterEach(() => {
   world.clean();
 });
@@ -131,5 +130,38 @@ Then("the plant is not in the in-stock list", () => {
     const ids = result.body.data.map((item: Plant) => item.id);
     expect(result.status).to.equal(200);
     expect(ids).not.to.include(plant.id);
+  });
+});
+
+const sriLankaDay = (time: number) =>
+  new Date(time + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const oneDay = 24 * 60 * 60 * 1000;
+
+const requestSalesOf = (day: string) =>
+  listAdminSales(token, { soldFrom: day, soldTo: day }).then(save);
+
+const listedIds = () => response.body.data.content.map((sale: any) => sale.id);
+
+When("I request the sales made today", () => {
+  requestSalesOf(sriLankaDay(Date.now()));
+});
+
+When("I request the sales made yesterday", () => {
+  requestSalesOf(sriLankaDay(Date.now() - oneDay));
+});
+
+Then("that sale is in the list", () => {
+  expect(listedIds()).to.include(saleId);
+});
+
+Then("that sale is not in the list", () => {
+  expect(listedIds()).not.to.include(saleId);
+});
+
+Then("every sale in the list was made today", () => {
+  const today = sriLankaDay(Date.now());
+
+  response.body.data.content.forEach((sale: any) => {
+    expect(sriLankaDay(Date.parse(sale.soldDate))).to.equal(today);
   });
 });

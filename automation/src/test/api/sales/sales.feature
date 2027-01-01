@@ -81,3 +81,16 @@ Feature: Admin sales via API
     When I delete that sale
     Then the response is 200 with message "Sale deleted successfully"
     And the plant stock is 10
+
+
+  @TC-ASD-API-07
+  Scenario: Filter sales by a single day
+    Given a plant priced 12.50 has 10 in stock
+    And I have already sold 1 of that plant
+    When I request the sales made today
+    Then the response is 200 with message "Sales retrieved successfully"
+    And that sale is in the list
+    And every sale in the list was made today
+    When I request the sales made yesterday
+    Then the response is 200 with message "Sales retrieved successfully"
+    And that sale is not in the list
