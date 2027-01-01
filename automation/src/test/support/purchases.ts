@@ -131,25 +131,47 @@ export class PurchaseWorld {
     }
     const token = this.adminToken;
 
-    for (const saleId of [...this.ownedSaleIds].reverse()) {
-      request("DELETE", `/api/admin/sales/${saleId}`, token).then((res) => {
-        expect([200, 404]).to.include(res.status);
+    const deleteTrackedAndRemaining = () => {
+      for (const saleId of [...this.ownedSaleIds].reverse()) {
+        request("DELETE", `/api/admin/sales/${saleId}`, token).then((res) => {
+          expect([200, 404]).to.include(res.status);
+        });
+      }
+      for (const plantId of [...this.ownedPlantIds].reverse()) {
+        request("DELETE", `/api/admin/plants/${plantId}`, token).then((res) => {
+          expect([200, 404, 409]).to.include(res.status);
+        });
+      }
+      for (const subId of [...this.ownedSubCategoryIds].reverse()) {
+        request("DELETE", `/api/admin/categories/${subId}`, token).then((res) => {
+          expect([200, 404, 409]).to.include(res.status);
+        });
+      }
+      for (const mainId of [...this.ownedMainCategoryIds].reverse()) {
+        request("DELETE", `/api/admin/categories/${mainId}`, token).then((res) => {
+          expect([200, 404, 409]).to.include(res.status);
+        });
+      }
+    };
+
+    if (this.client?.username) {
+      request<{ content?: Array<{ id: number; customer: string }> }>(
+        "GET",
+        "/api/admin/sales",
+        token,
+        undefined,
+        { customerType: "CLIENT", search: this.client.username, size: 100 },
+      ).then((res) => {
+        const rows = res.body?.data?.content ?? [];
+        for (const row of rows) {
+          if (row.customer === this.client.username && !this.ownedSaleIds.includes(row.id)) {
+            this.ownedSaleIds.push(row.id);
+          }
+        }
+        deleteTrackedAndRemaining();
       });
-    }
-    for (const plantId of [...this.ownedPlantIds].reverse()) {
-      request("DELETE", `/api/admin/plants/${plantId}`, token).then((res) => {
-        expect([200, 404, 409]).to.include(res.status);
-      });
-    }
-    for (const subId of [...this.ownedSubCategoryIds].reverse()) {
-      request("DELETE", `/api/admin/categories/${subId}`, token).then((res) => {
-        expect([200, 404, 409]).to.include(res.status);
-      });
-    }
-    for (const mainId of [...this.ownedMainCategoryIds].reverse()) {
-      request("DELETE", `/api/admin/categories/${mainId}`, token).then((res) => {
-        expect([200, 404, 409]).to.include(res.status);
-      });
+    } else {
+      deleteTrackedAndRemaining();
     }
   }
 }
