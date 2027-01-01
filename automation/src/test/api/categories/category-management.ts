@@ -54,8 +54,13 @@ Then("the response is {int} with message {string}", (status: number, message: st
   verifyStatus(status);
   expect(world.response.body.message).to.equal(message);
 });
-Then(/^the (name|parentId) error is "([^"]+)"$/, (field: string, message: string) => {
+function verifyFieldError(field: string, message: string) {
   expect(world.response.body.errors).to.have.property(field, message);
+}
+Then(/^the (name|parentId) error is "([^"]+)"$/, verifyFieldError);
+Then("the status is {int} with parentId error {string}", (status: number, message: string) => {
+  verifyStatus(status);
+  verifyFieldError("parentId", message);
 });
 Then("no category data is returned", () => { expect(world.response.body.data == null).to.equal(true); });
 Then("only Cactus and CactusBlue are returned in order with their parent", () => {
@@ -103,13 +108,17 @@ Then("only the original Ferns remains under Indoor", () => {
     expect(r.body.data.content[0]).to.include({id:world.id("Ferns"), name:"Ferns"});
   });
 });
-Then(/^the original categories are unchanged: (.+)$/, (names: string) => {
-  names.split(", ").forEach(name => world.call("GET", "/" + world.id(name)).then(r => {
+function verifyCategoryUnchanged(name: string) {
+  return world.call("GET", "/" + world.id(name)).then(r => {
     expect(r.status).to.equal(200);
     expect(r.body.data).to.deep.equal(world.records.get(name));
-  }));
+  });
+}
+Then(/^the original categories are unchanged: (.+)$/, (names: string) => {
+  names.split(", ").forEach(verifyCategoryUnchanged);
 });
-Then("the assigned plant is unchanged", () => {
+Then("Ferns and its assigned plant are unchanged", () => {
+  verifyCategoryUnchanged("Ferns");
   request("GET", "/api/admin/plants/" + world.plant!.id, world.token).then(r => {
     expect(r.status).to.equal(200);
     expect(r.body.data).to.deep.equal(world.plant);

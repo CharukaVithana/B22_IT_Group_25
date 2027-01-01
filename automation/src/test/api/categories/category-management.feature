@@ -100,10 +100,8 @@ Feature: Admin category management via API
     And the category fixtures are Indoor, Ferns/Indoor
     And Ferns contains a plant
     When I move "Ferns" under "none"
-    Then the status is 400
-    And the parentId error is "A category with plants must stay a sub-category"
-    And the original categories are unchanged: Ferns
-    And the assigned plant is unchanged
+    Then the status is 400 with parentId error "A category with plants must stay a sub-category"
+    And Ferns and its assigned plant are unchanged
 
   @TC-CAT-API-013
   Scenario: Delete an unused category

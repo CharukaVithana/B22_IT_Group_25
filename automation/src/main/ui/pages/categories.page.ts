@@ -6,6 +6,8 @@ export const form = {
   openEdit: (id: number | string) => cy.visit(listPath + "/edit/" + id),
   name: () => field("category-name"),
   parent: () => field("category-parent"),
+  parentOptions: () => field("category-parent").find("option"),
+  selectedParent: () => field("category-parent").find("option:selected"),
   save: () => field("category-save"),
   error: () => field("category-name-error"),
   breadcrumb: () => cy.get(".breadcrumb a"),
@@ -16,18 +18,29 @@ export const form = {
 };
 
 export const list = {
-  visit: () => cy.visit(listPath),
+  visit: (requestedSize?: number) => cy.visit(
+    requestedSize === undefined ? listPath : listPath + "?size=" + requestedSize,
+  ),
   add: () => field("add-category").click(),
   search: () => field("category-search"),
   submit: () => field("category-search-button").click(),
   reset: () => field("category-reset-button").click(),
   filter: () => field("category-parent-filter"),
+  filterOptions: () => field("category-parent-filter").find("option"),
+  selectedFilter: () => field("category-parent-filter").find("option:selected"),
   rows: () => cy.get<HTMLTableRowElement>("#categories-body tr[data-id]"),
   empty: () => field("categories-empty"),
   summary: () => field("list-summary"),
-  pages: () => field("pagination"),
+  pageButtons: () => field("pagination").find("button"),
+  pageButton: (label: "Previous" | "Next") => field("pagination").contains("button", label),
   header: (key: string) => cy.get('th[data-sort="' + key + '"]'),
+  sortButton: (key: string) => cy.get('th[data-sort="' + key + '"] button'),
+  sortArrow: (key: string, direction: "ascending" | "descending") => {
+    const icon = direction === "ascending" ? ".bi-arrow-up" : ".bi-arrow-down";
+    return cy.get('th[data-sort="' + key + '"] ' + icon);
+  },
   headers: () => cy.get("#categories-table th"),
+  actionHeaderControls: () => cy.contains("#categories-table th", "Actions").find("button, a"),
   actions: (id: number) => cy.get('tr[data-id="' + id + '"]').find(".btn-edit, .btn-delete"),
   edit: (id: number) => cy.get('tr[data-id="' + id + '"] .btn-edit').click(),
   openDeleteDialog: (id: number) => cy.document().then(doc => {
@@ -48,6 +61,8 @@ export const list = {
   brand: () => cy.get(".navbar-brand"),
   username: () => field("nav-username"),
   logout: () => field("nav-logout"),
+  logoutLabel: () => field("nav-logout").find("span"),
+  logoutIcon: () => field("nav-logout").find("i"),
   nav: () => cy.get("#admin-sidebar"),
   activeNav: () => cy.get('#admin-menu [aria-current="page"]'),
   menu: () => cy.get('[aria-label="Open navigation"]'),
