@@ -28,3 +28,4 @@ automation/cypress.env.json
 automation/*.tsbuildinfo
 automation/allure-results/
 automation/allure-report/
+automation/ci-logs/
